@@ -751,6 +751,12 @@ void CDM::OnGetTagItem(CFlightPlan FlightPlan, CRadarTarget RadarTarget, int Ite
                                         status = deice[1];
                                     }
                                 }
+                                if (status.empty()) {
+                                    std::lock_guard<std::mutex> lock(deiceRequestsMutex);
+                                    if (deiceRequestCallsigns.find(callsign) != deiceRequestCallsigns.end()) {
+                                        status = "REQ";
+                                    }
+                                }
                                 ItemRGB = TAG_YELLOW;
                                 if (status == "STND" && isStandDeiceReady(FlightPlan)) ItemRGB = TAG_GREEN;
                                 strcpy_s(sItemString, 16, status.c_str());
@@ -1992,6 +1998,12 @@ void CDM::OnGetTagItem(CFlightPlan FlightPlan, CRadarTarget RadarTarget, int Ite
                                 for (vector<string> deice : deiceList) {
                                     if (deice[0] == callsign) {
                                         status = deice[1];
+                                    }
+                                }
+                                if (status.empty()) {
+                                    std::lock_guard<std::mutex> lock(deiceRequestsMutex);
+                                    if (deiceRequestCallsigns.find(callsign) != deiceRequestCallsigns.end()) {
+                                        status = "REQ";
                                     }
                                 }
                                 ItemRGB = TAG_YELLOW;

@@ -3,6 +3,7 @@
 #include <ctime>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 
 #include <json/json.h>
 
@@ -84,6 +85,17 @@ inline std::unordered_map<std::string, std::string> startupRequestsFromFlights(c
         if (request.isString() && startupRequestState(request.asString()) != StartupRequestState::None) {
             requests[flight["callsign"].asString()] = request.asString();
         }
+    }
+    return requests;
+}
+
+inline std::unordered_set<std::string> deiceRequestsFromFlights(const Json::Value& flights) {
+    std::unordered_set<std::string> requests;
+    if (!flights.isArray()) return requests;
+    for (const auto& flight : flights) {
+        if (!flight.isObject() || !flight["callsign"].isString() || !flight["cdmData"].isObject()) continue;
+        const auto& request = flight["cdmData"]["reqDeIce"];
+        if (request.isBool() && request.asBool()) requests.insert(flight["callsign"].asString());
     }
     return requests;
 }

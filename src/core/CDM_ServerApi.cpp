@@ -803,11 +803,16 @@ vector<vector<string>> CDM::getDepAirportPlanes(string airport) {
                 {
                     auto requests = startupRequestsFromFlights(obj);
                     auto pushTaxiRequests = vsidRequestsFromFlights(obj);
+                    auto deiceRequests = deiceRequestsFromFlights(obj);
                     std::lock_guard<std::mutex> lock(startupRequestsMutex);
                     vsidRequests[airport] = std::move(pushTaxiRequests);
                     if (startupRequestsVersion.load() == requestVersion) {
                         startupRequests[airport] = std::move(requests);
                         ++startupRequestsVersion;
+                    }
+                    {
+                        std::lock_guard<std::mutex> deiceLock(deiceRequestsMutex);
+                        deiceRequestCallsigns.insert(deiceRequests.begin(), deiceRequests.end());
                     }
                 }
 

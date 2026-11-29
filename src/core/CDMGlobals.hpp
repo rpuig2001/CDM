@@ -17,6 +17,7 @@
 #include <atomic>
 #include <cstdint>
 #include <unordered_map>
+#include <unordered_set>
 
 #include "CDMSingle.hpp"
 #include "src/screen/CDMScreen.h"
@@ -201,6 +202,8 @@ inline vector<vector<string>> onTimeStatus;
 inline vector<Plane> apiQueueResponse;
 inline std::mutex apiQueueResponseMutex;
 inline vector<vector<string>> deiceList;
+inline std::unordered_set<string> deiceRequestCallsigns;
+inline std::mutex deiceRequestsMutex;
 inline vector<sidInterval> sidIntervalList;
 inline vector<vector<string>> relevantFlights;
 inline vector<string> messagesSent;

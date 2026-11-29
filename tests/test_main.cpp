@@ -15,6 +15,21 @@ TEST(StartupRequests, ConfirmedRemovalOnlyRemovesStartupRequests) {
     EXPECT_EQ(requests.at("OTHER"), "PUSH");
 }
 
+TEST(DeiceRequests, ExtractsOnlyTrueRequests) {
+    Json::Value flights(Json::arrayValue);
+    Json::Value requestedFlight;
+    requestedFlight["callsign"] = "REQ123";
+    requestedFlight["cdmData"]["reqDeIce"] = true;
+    flights.append(requestedFlight);
+
+    Json::Value unrequestedFlight;
+    unrequestedFlight["callsign"] = "NOREQ123";
+    unrequestedFlight["cdmData"]["reqDeIce"] = false;
+    flights.append(unrequestedFlight);
+
+    EXPECT_EQ(deiceRequestsFromFlights(flights), std::unordered_set<std::string>{"REQ123"});
+}
+
 int main(int argc, char **argv) {
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();
