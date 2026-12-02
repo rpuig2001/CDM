@@ -3,6 +3,7 @@
 
 #include "CDMSingle.hpp"
 #include "src/core/CDMGlobals.hpp"
+#include "src/core/BlockEligibility.hpp"
 #include "src/core/CtotScratchpad.hpp"
 
 // CTOT flights remain eligible after TSAT passes until a ground state is set.
@@ -751,6 +752,7 @@ string CDM::getCorrectTTOT_Windowed(string TTOTInitial, bool hasManualCtot, cons
 
             CFlightPlan listFlightPlan = FlightPlanSelect(listCallsign.c_str());
             if (!listFlightPlan.IsValid()) continue;
+            if (!isEligibleForBlock(isFlightWithinControllerRange(listCallsign), listFlightPlan.GetGroundState())) continue;
 
             string listSid = listFlightPlan.GetFlightPlanData().GetSidName();
 
