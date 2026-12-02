@@ -1,6 +1,7 @@
 #include "CDMScreen.h"
 
 #include <windows.h>
+#include "src/core/BlockEligibility.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -1103,6 +1104,7 @@ void CDMScreen::UpdateBlocksData(const std::string& airport) {
         // Get the flight plan directly by callsign
         CFlightPlan fp = cdm->FlightPlanSelect(plane.callsign.c_str());
         if (!fp.IsValid()) continue;
+        if (!isEligibleForBlock(cdm->isFlightWithinControllerRange(plane.callsign), fp.GetGroundState())) continue;
 
         CFlightPlanData fpData = fp.GetFlightPlanData();
         
@@ -1633,8 +1635,10 @@ std::vector<std::pair<std::string, std::string>> CDMScreen::GetCallsignsForBlock
                 if (inBlock) {
                     // Get flight plan to check runway
                     CFlightPlan fp = cdm->FlightPlanSelect(plane.callsign.c_str());
-                    if (fp.IsValid()) {
+                    if (fp.IsValid() && isEligibleForBlock(cdm->isFlightWithinControllerRange(plane.callsign),
+                                                          fp.GetGroundState())) {
                         CFlightPlanData fpData = fp.GetFlightPlanData();
+                        if (std::string(fpData.GetOrigin()) != selectedAirportForBlocks) continue;
                         std::string planeRunway = fpData.GetDepartureRwy();
                         if (planeRunway.empty()) planeRunway = "UNK";
                         
@@ -1667,6 +1671,7 @@ std::vector<std::string> CDMScreen::GetBlockRunways() const {
         
         CFlightPlan fp = cdm->FlightPlanSelect(plane.callsign.c_str());
         if (!fp.IsValid()) continue;
+        if (!isEligibleForBlock(cdm->isFlightWithinControllerRange(plane.callsign), fp.GetGroundState())) continue;
         
         CFlightPlanData fpData = fp.GetFlightPlanData();
         if (std::string(fpData.GetOrigin()) == selectedAirportForBlocks) {

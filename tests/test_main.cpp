@@ -1,6 +1,15 @@
 #include <gtest/gtest.h>
 #include "core/StartupRequests.hpp"
 #include "core/CtotScratchpad.hpp"
+#include "core/BlockEligibility.hpp"
+
+TEST(BlockEligibility, ExcludesDepartedAndOutOfRangeFlights) {
+    EXPECT_TRUE(isEligibleForBlock(true, ""));
+    EXPECT_TRUE(isEligibleForBlock(true, "TAXI"));
+    EXPECT_FALSE(isEligibleForBlock(true, "DEPA"));
+    EXPECT_FALSE(isEligibleForBlock(false, "TAXI"));
+    EXPECT_FALSE(isEligibleForBlock(false, "DEPA"));
+}
 
 TEST(StartupRequests, ConfirmedRemovalOnlyRemovesStartupRequests) {
     std::unordered_map<std::string, std::string> requests = {
