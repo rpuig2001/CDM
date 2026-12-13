@@ -51,6 +51,8 @@ void CDM::refreshFlightTimes() {
             double fontSize = 0;
             OnGetTagItem(flightPlan, radarTarget, TAG_ITEM_TSAT, 0, text, &colorCode, &color, &fontSize);
         }
+        processPendingFlightStripUpdates();
+        processPendingDepaStripClears();
     } catch (const std::exception& error) {
         addLogLine("ERROR: Unhandled exception refreshFlightTimes: " + string(error.what()));
     } catch (...) {
@@ -142,7 +144,13 @@ void CDM::OnGetTagItem(CFlightPlan FlightPlan, CRadarTarget RadarTarget, int Ite
             static time_t countSaveData = 0;
             if ((timeNow - countSaveData) >= 5) {
                 countSaveData = timeNow;
-                runDetachedTask(&CDM::saveData);
+                vector<Plane> slotSnapshot = slotList;
+                vector<string> airportSnapshot;
+                {
+                    std::lock_guard<std::mutex> lock(masterAirportsMutex);
+                    airportSnapshot = masterAirports;
+                }
+                runDetachedTask(&CDM::saveData, std::move(slotSnapshot), std::move(airportSnapshot));
             }
             // Refresh <refreshTime> min timers
             if ((timeNow - countNetworkTobt) > refreshTime) {
@@ -178,12 +186,7 @@ void CDM::OnGetTagItem(CFlightPlan FlightPlan, CRadarTarget RadarTarget, int Ite
             }
 
             if (isCDMairport) {
-                bool master = false;
-                for (string apt : masterAirports) {
-                    if (apt == origin) {
-                        master = true;
-                    }
-                }
+                const bool master = isMasterAirport(origin);
                 if (master) {
                     const string currentAsrt = getFlightStripInfo(FlightPlan, 0);
                     string restoredAsrt;
@@ -419,21 +422,36 @@ void CDM::OnGetTagItem(CFlightPlan FlightPlan, CRadarTarget RadarTarget, int Ite
                         hour = "0" + hour.substr(0, 1);
                     }
 
-                    bool stsDepa = false;
-                    if ((string)FlightPlan.GetGroundState() == "DEPA") {
-                        stsDepa = true;
-                        setFlightStripInfo(FlightPlan, "", 3);
-                        if (!atotEnabled) {
+                    const string groundState = FlightPlan.GetGroundState();
+                    const bool isPreDepartureGroundState = groundState == "STUP" || groundState == "ST-UP" ||
+                                                           groundState == "PUSH" || groundState == "TAXI";
+                    const string atotMarker = getFlightStripInfo(FlightPlan, 11);
+                    if (master && atotEnabled && isPreDepartureGroundState && !atotMarker.empty()) {
+                        const vector<string> markerValues = split(atotMarker, '|');
+                        const string storedAtot = markerValues.size() == 1 ? markerValues[0] : "";
+                        const bool validAtot = (storedAtot.length() == 4 || storedAtot.length() == 6) &&
+                                               storedAtot.find_first_not_of("0123456789") == string::npos;
+                        if (validAtot && getFlightStripInfo(FlightPlan, 4) == storedAtot) {
                             setFlightStripInfo(FlightPlan, "", 4);
+                            if (aircraftFind && pos < slotList.size() && slotList[pos].ttot == storedAtot) {
+                                slotList[pos].ttot.clear();
+                            }
                         }
+                        setFlightStripInfo(FlightPlan, "", 11);
+                        if (aircraftFind && pos < slotList.size()) {
+                            slotList[pos].atot.clear();
+                        }
+                        PushToOtherControllers(FlightPlan);
+                    }
+
+                    bool stsDepa = false;
+                    if (groundState == "DEPA") {
+                        stsDepa = true;
+                        if (master) queueDepaStripClear(callsign);
                     }
 
                     bool SU_ISSET = false;
-                    if ((string)FlightPlan.GetGroundState() == "STUP" ||
-                        (string)FlightPlan.GetGroundState() == "ST-UP" ||
-                        (string)FlightPlan.GetGroundState() == "PUSH" ||
-                        (string)FlightPlan.GetGroundState() == "TAXI" ||
-                        (string)FlightPlan.GetGroundState() == "DEPA") {
+                    if (isPreDepartureGroundState || groundState == "DEPA") {
                         SU_ISSET = true;
                     }
 
@@ -448,7 +466,7 @@ void CDM::OnGetTagItem(CFlightPlan FlightPlan, CRadarTarget RadarTarget, int Ite
 
                         // Atot check
                         if (atotEnabled) {
-                            if ((string)FlightPlan.GetGroundState() == "DEPA") {
+                            if (groundState == "DEPA") {
                                 Plane atotState(callsign, EOBT, "", getFlightStripInfo(FlightPlan, 4), "", "", false,
                                                 true, true);
                                 syncAtotFromFlightStrip(FlightPlan, atotState);
@@ -1438,7 +1456,7 @@ void CDM::OnGetTagItem(CFlightPlan FlightPlan, CRadarTarget RadarTarget, int Ite
                                 bool TSACNotTSAT = false;
                                 string annotTSAC = getFlightStripInfo(FlightPlan, 1);
                                 if (annotTSAC != "9999") {
-                                    if (!annotTSAC.empty()) {
+                                    if (annotTSAC.length() >= 4) {
                                         string TSAChour = annotTSAC.substr(annotTSAC.length() - 4, 2);
                                         string TSACmin = annotTSAC.substr(annotTSAC.length() - 2, 2);
 
@@ -1476,7 +1494,7 @@ void CDM::OnGetTagItem(CFlightPlan FlightPlan, CRadarTarget RadarTarget, int Ite
                                 bool TSACNotTSAT = false;
                                 string annotTSAC = getFlightStripInfo(FlightPlan, 1);
 
-                                if (!annotTSAC.empty()) {
+                                if (annotTSAC.length() >= 4) {
                                     string TSAChour = annotTSAC.substr(annotTSAC.length() - 4, 2);
                                     string TSACmin = annotTSAC.substr(annotTSAC.length() - 2, 2);
 
@@ -2317,7 +2335,7 @@ void CDM::OnGetTagItem(CFlightPlan FlightPlan, CRadarTarget RadarTarget, int Ite
                             bool TSACNotTSAT = false;
                             string annotTSAC = getFlightStripInfo(FlightPlan, 1);
 
-                            if (!annotTSAC.empty()) {
+                            if (annotTSAC.length() >= 4) {
                                 string TSAChour = annotTSAC.substr(annotTSAC.length() - 4, 2);
                                 string TSACmin = annotTSAC.substr(annotTSAC.length() - 2, 2);
 
@@ -3397,12 +3415,7 @@ void CDM::OnGetTagItem(CFlightPlan FlightPlan, CRadarTarget RadarTarget, int Ite
                     }
                 }
 
-                bool master = false;
-                for (string apt : masterAirports) {
-                    if (apt == FlightPlan.GetFlightPlanData().GetOrigin()) {
-                        master = true;
-                    }
-                }
+                const bool master = isMasterAirport(FlightPlan.GetFlightPlanData().GetOrigin());
 
                 string EOBTstring = FlightPlan.GetFlightPlanData().GetEstimatedDepartureTime();
                 string EOBTfinal = formatTime(EOBTstring);

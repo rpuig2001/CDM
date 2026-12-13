@@ -74,7 +74,7 @@ void CDM::processVsidRequests() {
         const string airport = sent->first.substr(0, separator);
         const string callsign = sent->first.substr(separator + 1);
         const auto airportRequests = requests.find(airport);
-        if (find(masterAirports.begin(), masterAirports.end(), airport) == masterAirports.end() ||
+        if (!isMasterAirport(airport) ||
             airportRequests == requests.end() || airportRequests->second.find(callsign) == airportRequests->second.end() ||
             airportRequests->second.at(callsign) != sent->second) {
             sent = vsidDispatchedRequests.erase(sent);
@@ -84,7 +84,7 @@ void CDM::processVsidRequests() {
     }
 
     for (const auto& airport : requests) {
-        if (find(masterAirports.begin(), masterAirports.end(), airport.first) == masterAirports.end()) continue;
+        if (!isMasterAirport(airport.first)) continue;
         for (const auto& request : airport.second) {
             const string key = airport.first + "|" + request.first;
             if (vsidDispatchedRequests.find(key) != vsidDispatchedRequests.end() ||
@@ -129,7 +129,7 @@ void CDM::tryAutoSetStup(CFlightPlan fp, Plane flight) {
     }
 
     const string origin = fp.GetFlightPlanData().GetOrigin();
-    if (std::find(masterAirports.begin(), masterAirports.end(), origin) == masterAirports.end()) {
+    if (!isMasterAirport(origin)) {
         return;
     }
     if (string(fp.GetTrackingControllerCallsign()) != "" && !fp.GetTrackingControllerIsMe()) {
@@ -220,6 +220,55 @@ void CDM::setFlightStripInfo(CFlightPlan FlightPlan, string text, int position) 
     }
 }
 
+void CDM::queueFlightStripUpdate(const string& callsign, const string& text, int position) {
+    if (callsign.empty() || position < 0 || position > 11) return;
+    std::lock_guard<std::mutex> lock(pendingFlightStripUpdatesMutex_);
+    pendingFlightStripUpdates_[{callsign, position}] = text;
+}
+
+void CDM::processPendingFlightStripUpdates() {
+    std::map<std::pair<string, int>, string> updates;
+    {
+        std::lock_guard<std::mutex> lock(pendingFlightStripUpdatesMutex_);
+        updates.swap(pendingFlightStripUpdates_);
+    }
+
+    for (const auto& update : updates) {
+        CFlightPlan flightPlan = FlightPlanSelect(update.first.first.c_str());
+        if (!flightPlan.IsValid()) continue;
+
+        const string origin = flightPlan.GetFlightPlanData().GetOrigin();
+        if (!isMasterAirport(origin)) continue;
+        if (getFlightStripInfo(flightPlan, update.first.second) != update.second) {
+            setFlightStripInfo(flightPlan, update.second, update.first.second);
+        }
+    }
+}
+
+void CDM::queueDepaStripClear(const string& callsign) {
+    std::lock_guard<std::mutex> lock(pendingDepaStripClearsMutex_);
+    pendingDepaStripClears_.insert(callsign);
+}
+
+void CDM::processPendingDepaStripClears() {
+    std::unordered_set<string> callsigns;
+    {
+        std::lock_guard<std::mutex> lock(pendingDepaStripClearsMutex_);
+        callsigns.swap(pendingDepaStripClears_);
+    }
+
+    for (const string& callsign : callsigns) {
+        CFlightPlan flightPlan = FlightPlanSelect(callsign.c_str());
+        if (!flightPlan.IsValid() || (string)flightPlan.GetGroundState() != "DEPA") continue;
+
+        const string origin = flightPlan.GetFlightPlanData().GetOrigin();
+        if (!isMasterAirport(origin)) continue;
+
+        if (!getFlightStripInfo(flightPlan, 3).empty()) setFlightStripInfo(flightPlan, "", 3);
+        if (!atotEnabled && !getFlightStripInfo(flightPlan, 4).empty()) setFlightStripInfo(flightPlan, "", 4);
+    }
+}
+
 void CDM::syncAtotFromFlightStrip(CFlightPlan FlightPlan, Plane& plane) {
     if (!atotEnabled) {
         plane.atot.clear();
@@ -229,16 +278,15 @@ void CDM::syncAtotFromFlightStrip(CFlightPlan FlightPlan, Plane& plane) {
 
     const string marker = getFlightStripInfo(FlightPlan, 11);
     const vector<string> values = split(marker, '|');
-    const string identity = string(FlightPlan.GetCallsign()) + "~" +
-                            FlightPlan.GetFlightPlanData().GetOrigin() + "~" +
-                            FlightPlan.GetFlightPlanData().GetDestination() + "~" +
-                            FlightPlan.GetFlightPlanData().GetEstimatedDepartureTime();
-    if (values.size() == 3 && values[0] == "CDM_ATOT" && values[2] == identity) {
-        plane.atot = values[1];
+    const string storedAtot = values.size() == 1 ? values[0] : "";
+    const bool validAtot = (storedAtot.length() == 4 || storedAtot.length() == 6) &&
+                           storedAtot.find_first_not_of("0123456789") == string::npos;
+    if (validAtot) {
+        plane.atot = storedAtot;
     } else {
         plane.atot.clear();
-        if (marker.rfind("CDM_ATOT|", 0) == 0) {
-            setFlightStripInfo(FlightPlan, "", 11);
+        if (!marker.empty()) {
+            queueFlightStripUpdate(plane.callsign, "", 11);
         }
     }
 }
@@ -247,11 +295,7 @@ void CDM::syncAtotToFlightStrip(CFlightPlan FlightPlan, Plane& plane) {
     if (!atotEnabled) return;
     if (!FlightPlan.IsValid() || plane.atot.empty()) return;
 
-    const string identity = string(FlightPlan.GetCallsign()) + "~" +
-                            FlightPlan.GetFlightPlanData().GetOrigin() + "~" +
-                            FlightPlan.GetFlightPlanData().GetDestination() + "~" +
-                            FlightPlan.GetFlightPlanData().GetEstimatedDepartureTime();
-    const string marker = "CDM_ATOT|" + plane.atot + "|" + identity;
+    const string marker = plane.atot;
     if (getFlightStripInfo(FlightPlan, 11) != marker) {
         setFlightStripInfo(FlightPlan, marker, 11);
         PushToOtherControllers(FlightPlan);

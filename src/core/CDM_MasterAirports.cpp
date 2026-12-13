@@ -6,6 +6,16 @@
 
 #include <thread>
 
+namespace {
+bool removeLocalMasterAirport(const string& airport) {
+    std::lock_guard<std::mutex> lock(masterAirportsMutex);
+    auto it = std::find(masterAirports.begin(), masterAirports.end(), airport);
+    if (it == masterAirports.end()) return false;
+    masterAirports.erase(it);
+    return true;
+}
+}
+
 void CDM::refreshMasterAirports() {
     if (GetConnectionType() != CONNECTION_TYPE_DIRECT) {
         return;
@@ -40,22 +50,30 @@ void CDM::refreshMasterAirports() {
                 }
             }
         }
-        for (const auto& airport : masterAirports) {
+        vector<string> previousAirports;
+        {
+            std::lock_guard<std::mutex> lock(masterAirportsMutex);
+            previousAirports = masterAirports;
+        }
+        for (const auto& airport : previousAirports) {
             if (std::find(assignedAirports.begin(), assignedAirports.end(), airport) == assignedAirports.end()) {
                 addLogLine("Automatically removed master airport " + airport);
                 sendMessage("Automatically removed master airport " + airport);
             }
         }
         for (const auto& airport : assignedAirports) {
-            if (std::find(masterAirports.begin(), masterAirports.end(), airport) == masterAirports.end()) {
+            if (std::find(previousAirports.begin(), previousAirports.end(), airport) == previousAirports.end()) {
                 addLogLine("Automatically set master airport " + airport);
                 sendMessage("Automatically set master airport " + airport);
             }
         }
-        if (masterAirports != assignedAirports) {
+        if (previousAirports != assignedAirports) {
             tagItemDisplayCache.clear();
         }
-        masterAirports = std::move(assignedAirports);
+        {
+            std::lock_guard<std::mutex> lock(masterAirportsMutex);
+            masterAirports = std::move(assignedAirports);
+        }
     }
 
     static auto lastFetch = std::chrono::steady_clock::time_point{};
@@ -84,7 +102,10 @@ bool CDM::setMasterAirport(string airport, string position) {
                     if (lineValue == "true") {
                         for (int attempt = 0; attempt < 10; ++attempt) {  // Retry up to 3 times
                             try {
-                                masterAirports.push_back(airport);
+                                {
+                                    std::lock_guard<std::mutex> lock(masterAirportsMutex);
+                                    masterAirports.push_back(airport);
+                                }
                                 sendMessage("Successfully set master airport " + airport);
                                 addLogLine("Successfully set master airport " + airport);
                                 lastAddedIcao = "";
@@ -110,7 +131,10 @@ bool CDM::setMasterAirport(string airport, string position) {
             return false;
         }
     } else {
-        masterAirports.push_back(airport);
+        {
+            std::lock_guard<std::mutex> lock(masterAirportsMutex);
+            masterAirports.push_back(airport);
+        }
         sendMessage("Successfully set master airport (Locally only) " + airport);
         addLogLine("Successfully set master airport (Locally only) " + airport);
     }
@@ -129,13 +153,10 @@ bool CDM::removeMasterAirport(string airport, string position) {
 
         if (responseCode == 404 || responseCode == 401 || responseCode == 502 || responseCode == -1) {
             addLogLine("UNABLE TO CONNECT CDM-API...");
-            for (int a = 0; a < masterAirports.size(); a++) {
-                if (masterAirports[a] == airport) {
-                    masterAirports.erase(masterAirports.begin() + a);
-                    addLogLine("Successfully removed master airport (Locally only) " + airport);
-                    sendMessage("Successfully removed master airport (Locally only) " + airport);
-                    return true;
-                }
+            if (removeLocalMasterAirport(airport)) {
+                addLogLine("Successfully removed master airport (Locally only) " + airport);
+                sendMessage("Successfully removed master airport (Locally only) " + airport);
+                return true;
             }
         } else {
             std::istringstream is(response.body);
@@ -150,23 +171,17 @@ bool CDM::removeMasterAirport(string airport, string position) {
                     sendMessage("Successfully removed master airport (Locally only) " + airport);
                 }
             }
-            for (int a = 0; a < masterAirports.size(); a++) {
-                if (masterAirports[a] == airport) {
-                    masterAirports.erase(masterAirports.begin() + a);
-                    // Update server master list
-                    runDetachedTask(&CDM::getCdmServerMasterAirports);
-                    return true;
-                }
+            if (removeLocalMasterAirport(airport)) {
+                // Update server master list
+                runDetachedTask(&CDM::getCdmServerMasterAirports);
+                return true;
             }
         }
     } else {
-        for (int a = 0; a < masterAirports.size(); a++) {
-            if (masterAirports[a] == airport) {
-                masterAirports.erase(masterAirports.begin() + a);
-                addLogLine("Successfully removed master airport (Locally only) " + airport);
-                sendMessage("Successfully removed master airport (Locally only) " + airport);
-                return true;
-            }
+        if (removeLocalMasterAirport(airport)) {
+            addLogLine("Successfully removed master airport (Locally only) " + airport);
+            sendMessage("Successfully removed master airport (Locally only) " + airport);
+            return true;
         }
     }
     return false;
@@ -191,7 +206,10 @@ bool CDM::removeAllMasterAirports(string position) {
                     if (lineValue == "true") {
                         addLogLine("Successfully removed all master airports for " + position);
                         sendMessage("Successfully removed all master airports for " + position);
-                        masterAirports.clear();
+                        {
+                            std::lock_guard<std::mutex> lock(masterAirportsMutex);
+                            masterAirports.clear();
+                        }
                         // Update server master list
                         runDetachedTask(&CDM::getCdmServerMasterAirports);
                         return true;
@@ -209,7 +227,10 @@ bool CDM::removeAllMasterAirports(string position) {
     } else {
         addLogLine("Successfully removed all master airports for " + position);
         sendMessage("Successfully removed all master airports for " + position);
-        masterAirports.clear();
+        {
+            std::lock_guard<std::mutex> lock(masterAirportsMutex);
+            masterAirports.clear();
+        }
         return true;
     }
 }

@@ -439,7 +439,7 @@ int CDM::getHourlyRateForRunway(const string& airport, const string& depRwy) {
 }
 
 void CDM::RemoveMasterAirports() {
-    if (!masterAirports.empty()) {
+    if (!getMasterAirports().empty()) {
         string ATC_Position = myAtcCallsign;
         if (ATC_Position.size() < 2) {
             ATC_Position = ControllerMyself().GetCallsign();

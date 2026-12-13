@@ -254,13 +254,18 @@ void CDM::RemoveDataFromTfc(string callsign) {
             deiceRequestCallsigns.erase(callsign);
         }
         // Remove from dataSaved
-        for (size_t i = 0; i < dataSaved.size(); i++) {
-            if (callsign == dataSaved[i][0]) {
-                if (debugMode) {
-                    sendMessage("[DEBUG MESSAGE] - " + callsign + " REMOVED 19");
+        bool removedSavedData = false;
+        {
+            std::lock_guard<std::mutex> lock(dataSavedMutex);
+            for (size_t i = 0; i < dataSaved.size(); i++) {
+                if (callsign == dataSaved[i][0]) {
+                    dataSaved.erase(dataSaved.begin() + i);
+                    removedSavedData = true;
                 }
-                dataSaved.erase(dataSaved.begin() + i);
             }
+        }
+        if (removedSavedData && debugMode) {
+            sendMessage("[DEBUG MESSAGE] - " + callsign + " REMOVED 19");
         }
         // Remove from obtList
         for (size_t i = 0; i < obtList.size(); i++) {

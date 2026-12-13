@@ -9,7 +9,7 @@
 
 using namespace pugi;
 
-void CDM::saveData() {
+void CDM::saveData(vector<Plane> mySlotList, vector<string> airportSnapshot) {
     static std::mutex saveDataMutex;
     std::unique_lock<std::mutex> lock(saveDataMutex, std::try_to_lock);
     if (!lock.owns_lock()) return;
@@ -17,7 +17,6 @@ void CDM::saveData() {
     addLogLine("Called saveData...");
     try {
         bool found = false;
-        vector<Plane> mySlotList = slotList;
         for (Plane plane : mySlotList) {
             found = false;
             bool foundData = false;
@@ -31,15 +30,18 @@ void CDM::saveData() {
                         dataString = getFlightStripInfo(fp, 0) + "/" + fp.GetFlightPlanData().GetDepartureRwy() + "/" +
                                      fp.GetFlightPlanData().GetSidName();
                     }
-                    for (int z = 0; z < dataSaved.size(); z++) {
-                        if (dataSaved[z].size() == 2) {
-                            if (plane.callsign == dataSaved[z][0]) {
-                                foundData = true;
-                                if (plane.showData && dataString != dataSaved[z][1]) {
-                                    dataSaved[z][1] = dataString;
-                                    diffDataStored = true;
+                    {
+                        std::lock_guard<std::mutex> lock(dataSavedMutex);
+                        for (int z = 0; z < dataSaved.size(); z++) {
+                            if (dataSaved[z].size() == 2) {
+                                if (plane.callsign == dataSaved[z][0]) {
+                                    foundData = true;
+                                    if (plane.showData && dataString != dataSaved[z][1]) {
+                                        dataSaved[z][1] = dataString;
+                                        diffDataStored = true;
+                                    }
+                                    break;
                                 }
-                                break;
                             }
                         }
                     }
@@ -56,6 +58,7 @@ void CDM::saveData() {
                 updateCdmDataApi(plane);
             }
             if (!foundData && plane.showData) {
+                std::lock_guard<std::mutex> lock(dataSavedMutex);
                 dataSaved.push_back({plane.callsign, dataString});
             }
         }
@@ -90,7 +93,7 @@ void CDM::saveData() {
         slotListSaved = nextSlotListSaved;
         if (!ftpHost.empty()) {
             if (!mySlotList.empty()) {
-                for (string airport : masterAirports) {
+                for (string airport : airportSnapshot) {
                     // Type2 -> https://fs.nool.ee/MSFS/VDGS/Specs/DATALINK.txt
                     if (vdgsFileType == "2" || vdgsFileType == "3") {
                         string fileName = dfad + "_" + airport + ".json";

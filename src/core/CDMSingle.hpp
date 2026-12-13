@@ -52,7 +52,7 @@
 #endif
 
 #define MY_PLUGIN_NAME "CDM Plugin"
-#define MY_PLUGIN_VERSION "2.32.1b"
+#define MY_PLUGIN_VERSION "2.32.2b"
 #define MY_PLUGIN_DEVELOPER "Roger Puig"
 #define MY_PLUGIN_COPYRIGHT "GPL v3"
 #define MY_PLUGIN_VIEW_AVISO "Euroscope CDM"
@@ -75,6 +75,7 @@ class CDM : public EuroScopePlugIn::CPlugIn {
                       int* pColorCode, COLORREF* pRGB, double* pFontSize);
 
     vector<string> getMasterAirports();
+    bool isMasterAirport(const string& airport);
     vector<vector<string>> getServerMasterAirports();
     void fetchRelevantFlights();
     bool isDepartureAtcOffline(const string& airport) const;
@@ -137,7 +138,7 @@ class CDM : public EuroScopePlugIn::CPlugIn {
 
     string GetTimeNow();
 
-    void saveData();
+    void saveData(vector<Plane> slotSnapshot, vector<string> airportSnapshot);
 
     int getPlanePosition(string callsign);
 
@@ -423,6 +424,14 @@ class CDM : public EuroScopePlugIn::CPlugIn {
 
     void setFlightStripInfo(CFlightPlan FlightPlan, string text, int position);
 
+    void queueFlightStripUpdate(const string& callsign, const string& text, int position);
+
+    void processPendingFlightStripUpdates();
+
+    void queueDepaStripClear(const string& callsign);
+
+    void processPendingDepaStripClears();
+
     void syncAtotFromFlightStrip(CFlightPlan FlightPlan, Plane& plane);
 
     void syncAtotToFlightStrip(CFlightPlan FlightPlan, Plane& plane);
@@ -471,6 +480,10 @@ class CDM : public EuroScopePlugIn::CPlugIn {
    private:
     std::shared_ptr<interfaces::IRestClient> restclient_;
     std::chrono::steady_clock::time_point lastFlightTimesRefresh_{};
+    std::mutex pendingFlightStripUpdatesMutex_;
+    std::map<std::pair<string, int>, string> pendingFlightStripUpdates_;
+    std::mutex pendingDepaStripClearsMutex_;
+    std::unordered_set<string> pendingDepaStripClears_;
 
     std::size_t activeAsyncTasks_ = 0;
     bool shuttingDown_ = false;

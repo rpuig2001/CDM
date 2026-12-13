@@ -30,7 +30,7 @@ void CDM::OnFunctionCall(int FunctionId, const char* ItemString, POINT Pt, RECT 
         bool AtcMe = false;
         bool master = false;
 
-        for (string apt : masterAirports) {
+        for (string apt : getMasterAirports()) {
             if (apt == fp.GetFlightPlanData().GetOrigin()) {
                 master = true;
             }

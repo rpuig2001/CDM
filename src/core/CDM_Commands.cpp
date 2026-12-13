@@ -483,7 +483,7 @@ bool CDM::OnCompileCommand(const char* sCommandLine) {
                 for (size_t i = 2; i < lineAirports.size(); i++) {
                     string addedAirport = lineAirports[i];
                     bool found = false;
-                    for (string apt : masterAirports) {
+                    for (string apt : getMasterAirports()) {
                         if (apt == addedAirport) {
                             found = true;
                         }
@@ -518,7 +518,7 @@ bool CDM::OnCompileCommand(const char* sCommandLine) {
                     string addedAirport = lineAirports[i];
                     bool found = false;
                     int a = 0;
-                    for (string apt : masterAirports) {
+                    for (string apt : getMasterAirports()) {
                         if (apt == addedAirport) {
                             runDetachedTask(&CDM::removeMasterAirport, addedAirport, ATC_Position);
                             found = true;
@@ -653,8 +653,9 @@ bool CDM::OnCompileCommand(const char* sCommandLine) {
     if (startsWith(".cdm status", sCommandLine)) {
         addLogLine(sCommandLine);
         string apts = "";
-        if (masterAirports.size() > 0) {
-            for (string apt : masterAirports) {
+        const vector<string> airports = getMasterAirports();
+        if (!airports.empty()) {
+            for (string apt : airports) {
                 apts += apt + " ";
             }
             sendMessage("MASTER AIRPORTS: " + apts);

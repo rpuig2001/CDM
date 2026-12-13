@@ -426,15 +426,15 @@ Plane CDM::refreshTimes(Plane plane, vector<Plane> planes, CFlightPlan FlightPla
                                 p.atot = plane.atot;
                                 plane = p;
                                 doRequest = true;
-                                setFlightStripInfo(FlightPlan, p.tsat, 3);
-                                setFlightStripInfo(FlightPlan, p.ttot, 4);
+                                queueFlightStripUpdate(callsign, p.tsat, 3);
+                                queueFlightStripUpdate(callsign, p.ttot, 4);
                             }
                         } else if (TTOT.length() >= 4) {
                             Plane p(callsign, EOBT, TSAT, TTOT, plane.ctot, myFlow, plane.hasManualCtot, true, true);
                             p.atot = plane.atot;
                             plane = p;
-                            setFlightStripInfo(FlightPlan, p.tsat, 3);
-                            setFlightStripInfo(FlightPlan, p.ttot, 4);
+                            queueFlightStripUpdate(callsign, p.tsat, 3);
+                            queueFlightStripUpdate(callsign, p.ttot, 4);
                         }
                     } else {
                         if (aircraftFind) {
@@ -444,15 +444,15 @@ Plane CDM::refreshTimes(Plane plane, vector<Plane> planes, CFlightPlan FlightPla
                                 p.atot = plane.atot;
                                 plane = p;
                                 doRequest = true;
-                                setFlightStripInfo(FlightPlan, p.tsat, 3);
-                                setFlightStripInfo(FlightPlan, p.ttot, 4);
+                                queueFlightStripUpdate(callsign, p.tsat, 3);
+                                queueFlightStripUpdate(callsign, p.ttot, 4);
                             }
                         } else if (TTOT.length() >= 4) {
                             Plane p(callsign, EOBT, TSAT, TTOT, plane.ctot, myFlow, plane.hasManualCtot, true, true);
                             p.atot = plane.atot;
                             plane = p;
-                            setFlightStripInfo(FlightPlan, p.tsat, 3);
-                            setFlightStripInfo(FlightPlan, p.ttot, 4);
+                            queueFlightStripUpdate(callsign, p.tsat, 3);
+                            queueFlightStripUpdate(callsign, p.ttot, 4);
                         }
                     }
                     bool pendingTobtApiUpdate = false;
