@@ -2,6 +2,59 @@
 #include "core/StartupRequests.hpp"
 #include "core/CtotScratchpad.hpp"
 #include "core/BlockEligibility.hpp"
+#include "core/SlotSeparation.hpp"
+
+TEST(SlotSeparation, UsesSecondsAndRespectsMinimumSpacing) {
+    std::string candidate = "180000";
+    EXPECT_TRUE(separateSlot(candidate, "180000", 103));
+    EXPECT_EQ(candidate, "180143");
+    EXPECT_TRUE(separateSlot(candidate, "180143", 103));
+    EXPECT_EQ(candidate, "180326");
+    EXPECT_FALSE(separateSlot(candidate, "180143", 103));
+}
+
+TEST(SlotSeparation, HandlesBothSidesOfMidnight) {
+    std::string candidate = "235930";
+    EXPECT_TRUE(separateSlot(candidate, "000000", 103));
+    EXPECT_EQ(candidate, "000143");
+    candidate = "000000";
+    EXPECT_TRUE(separateSlot(candidate, "235930", 103));
+    EXPECT_EQ(candidate, "000113");
+}
+
+TEST(SlotSeparation, KeepsCandidatesOutsideTheConflictInterval) {
+    std::string candidate = "175817";
+    EXPECT_FALSE(separateSlot(candidate, "1800", 103));
+    EXPECT_EQ(candidate, "175817");
+    candidate = "175818";
+    EXPECT_TRUE(separateSlot(candidate, "1800", 103));
+    EXPECT_EQ(candidate, "180143");
+}
+
+TEST(SlotSeparation, IgnoresIncompleteOrInvalidSlots) {
+    std::string candidate = "180000";
+    EXPECT_FALSE(separateSlot(candidate, "", 103));
+    EXPECT_FALSE(separateSlot(candidate, "999999", 103));
+    EXPECT_FALSE(separateSlot(candidate, "18AB00", 103));
+    EXPECT_EQ(candidate, "180000");
+}
+
+TEST(SlotSeparation, SequencesASustainedQueueAtSecondPrecision) {
+    std::vector<std::string> slots;
+    for (int flight = 0; flight < 36; ++flight) {
+        std::string candidate = "180000";
+        bool moved;
+        do {
+            moved = false;
+            for (const std::string& existing : slots) {
+                if (separateSlot(candidate, existing, 103)) moved = true;
+            }
+        } while (moved);
+        slots.push_back(candidate);
+    }
+    EXPECT_EQ(slots[34], "185822");
+    EXPECT_EQ(slots[35], "190005");
+}
 
 TEST(BlockEligibility, ExcludesDepartedAndOutOfRangeFlights) {
     EXPECT_TRUE(isEligibleForBlock(true, ""));

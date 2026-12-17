@@ -5,6 +5,9 @@
 #include "src/core/CDMGlobals.hpp"
 #include "src/core/BlockEligibility.hpp"
 #include "src/core/CtotScratchpad.hpp"
+#include "src/core/SlotSeparation.hpp"
+
+#include <cmath>
 
 // CTOT flights remain eligible after TSAT passes until a ground state is set.
 static bool isFrozenSlot(const Plane& p, const string& timeNow) {
@@ -524,8 +527,7 @@ string CDM::getCorrectTTOT(string TTOTInitial, bool hasManualCtot, const vector<
                            const string& callsign, const string& origin, const string& depRwy, const string& timeNow,
                            double taxiTime, const string& mySid, Rate dataRate, bool& sameOrDependantRwysOut) {
     string TTOTFinal = TTOTInitial;
-    double rateHourMinutes = (double)60 / rateHour;
-    bool alreadySetTOStd = false;
+    int rateSeparationSeconds = static_cast<int>(std::ceil(3600.0 / rateHour));
     bool correctTTOT = false;
 
     while (!correctTTOT) {
@@ -573,98 +575,30 @@ string CDM::getCorrectTTOT(string TTOTInitial, bool hasManualCtot, const vector<
             sameOrDependantRwysOut = sameOrDependantRwys;
 
             if (hasManualCtot) {
-                bool found = false;
-                while (!found) {
-                    found = true;
-                    if (planes[t].hasManualCtot || isFrozenSlot(planes[t], timeNow)) {
-                        listTTOT = sequencingTtot(planes[t]);
-
-                        if (TTOTFinal == listTTOT && callsign != listCallsign && sameOrDependantRwys &&
-                            listAirport == origin) {
-                            found = false;
-                            if (alreadySetTOStd) {
-                                TTOTFinal = calculateTime(TTOTFinal, 0.5);
-                                correctTTOT = false;
-                            } else {
-                                TTOTFinal = calculateTime(listTTOT, 0.5);
-                                correctTTOT = false;
-                                alreadySetTOStd = true;
-                            }
-                        } else if (callsign != listCallsign && sameOrDependantRwys && listAirport == origin) {
-                            if ((stoi(TTOTFinal) < stoi(calculateTime(listTTOT, rateHourMinutes))) &&
-                                (stoi(TTOTFinal) > stoi(calculateLessTime(listTTOT, rateHourMinutes)))) {
-                                found = false;
-                                if (alreadySetTOStd) {
-                                    TTOTFinal = calculateTime(TTOTFinal, 0.5);
-                                    correctTTOT = false;
-                                } else {
-                                    TTOTFinal = calculateTime(listTTOT, 0.5);
-                                    correctTTOT = false;
-                                    alreadySetTOStd = true;
-                                }
-                            }
-                        }
-                    }
+                if ((planes[t].hasManualCtot || isFrozenSlot(planes[t], timeNow)) && callsign != listCallsign &&
+                    sameOrDependantRwys && listAirport == origin &&
+                    separateSlot(TTOTFinal, sequencingTtot(planes[t]), rateSeparationSeconds)) {
+                    correctTTOT = false;
                 }
             } else {
-                bool found = false;
-                while (!found) {
-                    found = true;
-                    listTTOT = sequencingTtot(planes[t]);
+                listTTOT = sequencingTtot(planes[t]);
 
-                    if (planes[t].tsat == "999999") {
-                        listDepRwy = depRwy;
-                        listAirport = origin;
-                    }
+                if (planes[t].tsat == "999999") {
+                    listDepRwy = depRwy;
+                    listAirport = origin;
+                }
 
-                    if (TTOTFinal == listTTOT && callsign != listCallsign && sameOrDependantRwys &&
-                        listAirport == origin) {
-                        found = false;
-                        if (alreadySetTOStd) {
-                            TTOTFinal = calculateTime(TTOTFinal, 0.5);
-                            correctTTOT = false;
-                        } else {
-                            TTOTFinal = calculateTime(listTTOT, 0.5);
-                            correctTTOT = false;
-                            alreadySetTOStd = true;
-                        }
-                    } else if (callsign != listCallsign && sameOrDependantRwys && listAirport == origin) {
-                        if ((stoi(TTOTFinal) < stoi(calculateTime(listTTOT, rateHourMinutes))) &&
-                            (stoi(TTOTFinal) > stoi(calculateLessTime(listTTOT, rateHourMinutes)))) {
-                            found = false;
-                            if (alreadySetTOStd) {
-                                TTOTFinal = calculateTime(TTOTFinal, 0.5);
-                                correctTTOT = false;
-                            } else {
-                                TTOTFinal = calculateTime(listTTOT, 0.5);
-                                correctTTOT = false;
-                                alreadySetTOStd = true;
-                            }
-                        }
-                    }
+                if (callsign != listCallsign && sameOrDependantRwys && listAirport == origin &&
+                    separateSlot(TTOTFinal, listTTOT, rateSeparationSeconds)) {
+                    correctTTOT = false;
                 }
             }
             // Check SID Interval
             if (correctTTOT && sidIntervalEnabled && callsign != listCallsign) {
                 listTTOT = sequencingTtot(planes[t]);
                 double interval = getSidInterval(mySid, listSid, origin, depRwy, listDepRwy);
-                if (interval > 0) {
-                    bool found = false;
-                    while (!found) {
-                        found = true;
-                        if ((stoi(TTOTFinal) < stoi(calculateTime(listTTOT, interval))) &&
-                            (stoi(TTOTFinal) > stoi(calculateLessTime(listTTOT, interval)))) {
-                            found = false;
-                            if (alreadySetTOStd) {
-                                TTOTFinal = calculateTime(TTOTFinal, 0.5);
-                                correctTTOT = false;
-                            } else {
-                                TTOTFinal = calculateTime(listTTOT, 0.5);
-                                correctTTOT = false;
-                                alreadySetTOStd = true;
-                            }
-                        }
-                    }
+                if (interval > 0 && separateSlot(TTOTFinal, listTTOT, static_cast<int>(std::ceil(interval * 60)))) {
+                    correctTTOT = false;
                 }
             }
         }
