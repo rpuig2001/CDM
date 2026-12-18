@@ -289,6 +289,8 @@ The checkbox is checked by default to preserve the existing view.
 ### How does it work?
 Used for the EVSLOT column with the following format: <cid>,<SLOT> or <cid>,callsign>,<slot> or <cid>,<callsign>,<departure>,<destination>,<slot>
 
+The `EV-SLOT-IND` column displays `B` for flights with an event slot and is blank otherwise.
+
 ```
 9999999,RYR2889,1705
 9999999,1700

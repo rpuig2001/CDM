@@ -3682,6 +3682,16 @@ void CDM::OnGetTagItem(CFlightPlan FlightPlan, CRadarTarget RadarTarget, int Ite
             }
         }
 
+        if (ItemCode == TAG_ITEM_EV_SLOT_INDICATOR) {
+            const bool hasEventSlot = isEvSlot(callsign);
+            strcpy_s(sItemString, 16, hasEventSlot ? "B" : "");
+            if (hasEventSlot && TAG_GREY != 0xFFFFFFFF) {
+                ItemRGB = TAG_GREY;
+                *pColorCode = TAG_COLOR_RGB_DEFINED;
+                *pRGB = ItemRGB;
+            }
+        }
+
         if (ItemCode == TAG_ITEM_STARTUP_REQUEST) {
             sItemString[0] = '\0';
             StartupRequestState state = StartupRequestState::None;

@@ -104,6 +104,7 @@ CDM::CDM(void)
 
     // Register Tag Item "CDM-EVENT-CTOT"
     RegisterTagItemType("EV-SLOT", TAG_ITEM_EV_CTOT);
+    RegisterTagItemType("EV-SLOT-IND", TAG_ITEM_EV_SLOT_INDICATOR);
     RegisterTagItemFunction("EvSLOT Options", TAG_FUNC_OPT_EvCTOT);
     RegisterTagItemFunction("EvSLOT to MANUAL CTOT", TAG_FUNC_EvCTOTtoCTOT);
     RegisterTagItemFunction("EvSLOT to TOBT", TAG_FUNC_EvCTOTtoTOBT);
