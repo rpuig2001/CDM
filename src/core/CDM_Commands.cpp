@@ -3,8 +3,14 @@
 
 #include "CDMSingle.hpp"
 #include "src/core/CDMGlobals.hpp"
+#include "src/core/NeoChatClient.hpp"
 
 #include <thread>
+
+void CDM::OnTimer(int Counter) {
+    // Repeated, as NeoChat may be loaded after CDM or reloaded
+    if (Counter % 10 == 0) neochat::registerCommands();
+}
 
 bool CDM::OnCompileCommand(const char* sCommandLine) {
     if (startsWith(".cdm refresh", sCommandLine)) {

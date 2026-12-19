@@ -542,6 +542,13 @@ As soon as departures are listed the list will be correctly displayed:
 - ``.cdm atfcm`` - Show or hide the ATFCM Flight List.
 - ``.cdm help`` - Sends a message with the available commands.
 
+## NeoChat
+If the [NeoChat](https://github.com/AlexisBalzano/NeoChat) plugin is loaded, CDM uses it automatically (no configuration needed):
+- ``Send VDGS PM`` and the ATFCM list messages are sent through NeoChat instead of simulated keystrokes in the EuroScope command line. With a NeoChat older than API version 4, they go through its input box, replacing any text being typed there.
+- All ``.cdm`` commands are autocompleted, with their arguments as placeholders.
+
+Without NeoChat (or with a version that is too old), messages are sent through the EuroScope command line as before.
+
 ## Functions and colors:
 
 - Column EOBT: It gets the EOBT set by the pilot in the flightplan.

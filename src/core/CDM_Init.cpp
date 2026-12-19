@@ -3,6 +3,7 @@
 
 #include "CDMSingle.hpp"
 #include "src/core/CDMGlobals.hpp"
+#include "src/core/NeoChatClient.hpp"
 
 #include "src/screen/CDMScreen.h"
 #include "third_party/pugixml/pugixml.hpp"
@@ -689,6 +690,8 @@ CRadarScreen* CDM::OnRadarScreenCreated(const char* sDisplayName, bool NeedRadar
 
 // Run on Plugin destruction, Ie. Closing EuroScope or unloading plugin
 CDM::~CDM() {
+    neochat::unregisterCommands();
+
     // Detached background threads (spawned via runDetachedTask/multithread) capture
     // `this`; wait for them to finish before this object is torn down, otherwise
     // they would touch freed memory.
