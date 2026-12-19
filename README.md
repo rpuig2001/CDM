@@ -179,10 +179,8 @@ The checkbox is checked by default to preserve the existing view.
   - [OPTIONAL] Taxizones URL (ex. Taxizones url="https://........"), if no URL needed, just leave it blank (ex. Taxizones url="") and the file will be used.
   - [OPTIONAL] Event SLOTs URL to the TXT file - Format is defined below (ex. Slot url:"https://...."), if no URL needed, just leave it blank (ex. Slots url="").
   - [OPTIONAL] sidInterval URL to the TXT file - Format is defined below (ex. sidInterval url:"https://...."), if no URL needed, just leave it blank to disable the sidInterval functionallity (ex. sidInterval url="").
-  - Default Taxi time in minutes if taxi time not found in the taxizones.txt file (ex. DefaultTaxiTime minutes="15").
-  - [OPTIONAL] DeIceTimes by Wtc definition (ex. "<DeIceTimes light="5" medium="9" heavy="12" super="15"/>") If no defined, values 5, 9, 12 and 15 are used internally.
-  - [OPTIONAL] Configure when the DE-ICE tag indicates that stand de-icing can start (ex. `<DeIceStandStart minutes="5"/>`). The readiness time is scheduled TSAT minus the WTC-specific DeIceTime and this value. Default 5 minutes (TSAT-5-DeIceTimeWtc), -1 to disable the indication.
-  - [OPTIONAL] DeIce Remote Additional Taxi Time and name definition (ex. "<DeIceRemTaxi rem1Name= "REM1" rem1="10" rem2Name= "REM2" rem2="10" rem3Name= "REM3" rem3="10" rem4Name= "REM4" rem4="10" rem5Name= "REM5" rem5="10"/>") If not defined, extra 0 minutes are used. In case of empty remXName, the option will be disabled in the popup menu of Euroscope (Example: By setting rem2Name= "", rem2 will not be available in Euroscope).
+  - Default taxi time in minutes when no matching taxi zone is found (ex. DefaultTaxiTime minutes="15"). This is a fallback, not an extra added to a taxi-zone time.
+  - De-Ice options and time calculation are described in the [De-Ice section](#de-ice).
   - Event Mode minutes, it specifies the amount of minutes to add to all flights by default (if not configured EVENT_EXTRA_TIME in taxizones) when event mode is enabled (by command) (ex. eventModeMin time="5").
   - Refresh Time in seconds (ex. RefreshTime seconds="20").
   - Debug mode activated (true) or desactivated (false) (ex. Debug mode="false" or Debug mode="true").
@@ -221,9 +219,49 @@ The checkbox is checked by default to preserve the existing view.
   - with de-ice taxi definitions and EVENT_EXTRA_TIME: ``LEBL:25L:41.286876:2.067318:41.290236:2.065955:41.295688:2.082523:41.292662:2.084613:10:7,4,2,0,0:12``.
   - with de-ice taxi definitions and no EVENT_EXTRA_TIME: ``LEBL:25L:41.286876:2.067318:41.290236:2.065955:41.295688:2.082523:41.292662:2.084613:10:7,4,2,0,0``.
   - With no de-ice taxi definitions and no EVENT_EXTRA_TIME: ``LEBL:25L:41.286876:2.067318:41.290236:2.065955:41.295688:2.082523:41.292662:2.084613:10``.
-  - If no taxizone defined, the default taxi time is set to 15 min.
+  - If no matching taxi-zone area is found, the configured `DefaultTaxiTime` is used.
   - If eventMode activated and EVENT_EXTRA_TIME not defined, then eventModeTime (from CDMConfig.xml) is used.
-  - REMx_TAXI defines the taxi time from stand to runway passing over de-ice X pad (TAXITIME is not used for De-Ice pads when REMx_TAXI is defined).
+  - See the [De-Ice section](#de-ice) for how `TAXITIME`, `REMx_TAXI`, and the de-ice settings affect the calculated taxi time.
+
+### De-Ice
+
+The **De-Ice** tag lets the controller choose `NONE`, a remote pad (`REM1`–`REM5`), or `STND` (de-icing at the stand). The selected option affects how de-icing and taxi time contribute to the flight's departure sequence.
+
+#### Settings
+
+- `<DeIceTimes>` sets the de-icing duration in minutes by aircraft WTC. Defaults are 5 minutes for light, 9 for medium, 12 for heavy, and 15 for super. Example: `<DeIceTimes light="5" medium="9" heavy="12" super="15"/>`.
+- **Actual behavior:** A root-level `<DeIceRemTaxi>` configures up to five remote pads (`REM1`–`REM5`) globally. `remXName` sets the menu label and `remX` sets the additional taxi minutes for that pad. Unspecified allowances default to 0. Existing root-only configuration continues to work unchanged.
+- **WIP 2.33:** Nested `<Airport icao="...">` elements allow names and allowances to be overridden per airport. Each airport starts with the root-level values; attributes omitted from its entry inherit those values. Set a pad's `remXName` to an empty string to disable that pad at that airport.
+
+  ```xml
+  <DeIceRemTaxi rem1Name="REMOTE 1" rem1="0" rem2Name="REMOTE 2" rem2="0">
+    <Airport icao="LEBL" rem1Name="NORTH PAD" rem1="4" rem2Name="" />
+    <Airport icao="LEPA" rem1Name="PAD A" rem1="2" />
+  </DeIceRemTaxi>
+  ```
+
+  In this example, LEBL offers only REM1, labelled `NORTH PAD` with a 4-minute allowance; REM2 is disabled there. At LEPA, REM1 uses its airport-specific values and REM2 inherits the root defaults. Airports without an `<Airport>` entry use the root-level configuration for all pads.
+- `<DeIceStandStart minutes="5"/>` controls when the stand de-ice status turns green: at scheduled TSAT minus the WTC de-icing duration minus this value. The default is 5 minutes; set `minutes="-1"` to disable the readiness indication.
+
+#### Taxi-Time Calculation
+
+For a flight inside a matching airport/runway taxi zone:
+
+- `TAXITIME` is the normal zone taxi time.
+- If a remote pad is selected and its `REMx_TAXI` value is numeric, that value **replaces** `TAXITIME`. If it is missing or invalid, the calculation falls back to `TAXITIME`.
+- For remote de-icing, add the aircraft's WTC-specific `DeIceTimes` duration and the selected pad's XML `DeIceRemTaxi/remX` allowance. The XML allowance is additional; it does not replace `REMx_TAXI` or `TAXITIME`.
+- When Event Mode is enabled, also add the zone's `EVENT_EXTRA_TIME`; if that field is omitted, use the configured event-mode minutes. When Event Mode is off, no event-time addition is made.
+- `DefaultTaxiTime` is a fallback when no matching taxi zone is found. It is not added to a zone's taxi time.
+
+Example: a medium aircraft uses REM1 in a zone with `TAXITIME=10` and `REM1_TAXI=7`. With the default medium de-ice duration of 9 minutes and XML `rem1="4"`, the calculated taxi/de-ice time is `7 + 9 + 4 = 20` minutes. If Event Mode is enabled and that zone has `EVENT_EXTRA_TIME=12`, the total is 32 minutes. If `REM1_TAXI` is absent or invalid, the base instead comes from `TAXITIME`: `10 + 9 + 4 = 23` minutes before any event-time addition.
+
+#### De-Ice Options
+
+- `NONE`: no de-ice duration or remote-pad allowance is added; normal taxi time applies. Event-time addition still applies when Event Mode is enabled.
+- `REMx`: remote de-icing. The selected pad's taxi time and de-ice duration are included in EXOT, so the gap from TSAT to TTOT includes taxiing and de-icing.
+- `STND`: stand de-icing. The WTC de-ice duration is accounted for before TSAT; normal taxi time remains between TSAT and TTOT. Remote-pad allowances do not apply.
+
+The menu labels are configurable per airport. `REM1`–`REM5` are the internal pad identifiers; each airport can display different names for them.
 
 ### rate.txt
 
@@ -634,16 +672,12 @@ As soon as departures are listed the list will be correctly displayed:
     - ![#00c000](https://img.shields.io/badge/-00c000) ``GREEN`` -> RSTUP is set.
     - ![#BE0000](https://img.shields.io/badge/-BE0000) ``RED`` -> RSUP is NOT set.
    
-- Column De-Ice: It modifies taxi time accordingly based on acft Wtc to adjust departure sequence with de-icing.
-  - Options:
-    - NONE: No extra EXOT minutes are added.
-    - REMx: For a REMOTE de-ice. De-ice minutes are added to EXOT and in case of 20 min of EXOT, there will be a diference of 20 min between TSAT and TTOT.
-    Each REM area (REM1, REM2, REM3, REM4 and REM5) is configured with extra miutes allowing configured extra taxi time until reached the De-Ice Pad.
-    - STND: For a STAND de-ice. De-ice minutes are added between TOBT and TSAT and between TSAT and TTOT, the normal taxi time applies.
+- Column De-Ice: Select `NONE`, one of the configured remote pads, or `STND`. See the [De-Ice section](#de-ice) for configuration and taxi-time behavior.
   - Functions:
-    - ``Toggle Ready Start-up function`` -> Sets NONE/REM/STND.
+    - `De-Ice Options` -> Opens the menu for selecting the de-ice mode or remote pad.
   - Colors:
-    - ![#f5ef0d](https://img.shields.io/badge/-f5ef0d) `YELLOW` -> REM (REMOTE) or STAND de-ice selected.
+    - ![#f5ef0d](https://img.shields.io/badge/-f5ef0d) `YELLOW` -> Remote or stand de-icing selected.
+    - ![#00c000](https://img.shields.io/badge/-00c000) `GREEN` -> Stand de-icing is ready to start based on scheduled TSAT and configuration.
 
 - Column TOBT-SET-BY: It shows who set the TOBT, PILOT or ATC. In case no modifications done TOBT == EOBT, then nothing is displayed.
   - Functions:

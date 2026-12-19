@@ -64,6 +64,8 @@ using namespace boost;
 using namespace rapidjson;
 using namespace EuroScopePlugIn;
 
+struct DeIceRemoteConfig;
+
 class CDM : public EuroScopePlugIn::CPlugIn {
     VatsimAtcStatus vatsimAtcStatus_;
 
@@ -398,7 +400,9 @@ class CDM : public EuroScopePlugIn::CPlugIn {
 
     int addDeIceTime(string callsign, char wtc);
 
-    int getDeIceTime(char wtc, int remNum);
+    int getDeIceTime(char wtc, int remNum, string airport = "");
+
+    DeIceRemoteConfig getDeIceRemoteConfig(string airport);
 
     bool isStandDeiceReady(CFlightPlan flightPlan);
 

@@ -317,23 +317,24 @@ void CDM::OnFunctionCall(int FunctionId, const char* ItemString, POINT Pt, RECT 
             if (master && AtcMe) {
                 addLogLine("TRIGGER - TAG_FUNC_OPT_DEICE");
 
+                const DeIceRemoteConfig deIceConfig = getDeIceRemoteConfig(fp.GetFlightPlanData().GetOrigin());
                 OpenPopupList(Area, "De-Ice", 1);
                 AddPopupListElement("NONE", "", TAG_FUNC_DEICE_NONE, false, 2, false);
                 AddPopupListElement("STND", "", TAG_FUNC_DEICE_STAND, false, 2, false);
-                if (deIceTaxiRem1Name != "") {
-                    AddPopupListElement(deIceTaxiRem1Name.c_str(), "", TAG_FUNC_DEICE_REMOTE1, false, 2, false);
+                if (!deIceConfig.names[0].empty()) {
+                    AddPopupListElement(deIceConfig.names[0].c_str(), "", TAG_FUNC_DEICE_REMOTE1, false, 2, false);
                 }
-                if (deIceTaxiRem2Name != "") {
-                    AddPopupListElement(deIceTaxiRem2Name.c_str(), "", TAG_FUNC_DEICE_REMOTE2, false, 2, false);
+                if (!deIceConfig.names[1].empty()) {
+                    AddPopupListElement(deIceConfig.names[1].c_str(), "", TAG_FUNC_DEICE_REMOTE2, false, 2, false);
                 }
-                if (deIceTaxiRem3Name != "") {
-                    AddPopupListElement(deIceTaxiRem3Name.c_str(), "", TAG_FUNC_DEICE_REMOTE3, false, 2, false);
+                if (!deIceConfig.names[2].empty()) {
+                    AddPopupListElement(deIceConfig.names[2].c_str(), "", TAG_FUNC_DEICE_REMOTE3, false, 2, false);
                 }
-                if (deIceTaxiRem4Name != "") {
-                    AddPopupListElement(deIceTaxiRem4Name.c_str(), "", TAG_FUNC_DEICE_REMOTE4, false, 2, false);
+                if (!deIceConfig.names[3].empty()) {
+                    AddPopupListElement(deIceConfig.names[3].c_str(), "", TAG_FUNC_DEICE_REMOTE4, false, 2, false);
                 }
-                if (deIceTaxiRem5Name != "") {
-                    AddPopupListElement(deIceTaxiRem5Name.c_str(), "", TAG_FUNC_DEICE_REMOTE5, false, 2, false);
+                if (!deIceConfig.names[4].empty()) {
+                    AddPopupListElement(deIceConfig.names[4].c_str(), "", TAG_FUNC_DEICE_REMOTE5, false, 2, false);
                 }
             }
         } else if (FunctionId == TAG_FUNC_DEICE_NONE) {
@@ -366,23 +367,23 @@ void CDM::OnFunctionCall(int FunctionId, const char* ItemString, POINT Pt, RECT 
             }
         } else if (FunctionId == TAG_FUNC_DEICE_REMOTE1) {
             if (master && AtcMe) {
-                setDeice(deIceTaxiRem1Name, fp, "REM1");
+                setDeice(getDeIceRemoteConfig(fp.GetFlightPlanData().GetOrigin()).names[0], fp, "REM1");
             }
         } else if (FunctionId == TAG_FUNC_DEICE_REMOTE2) {
             if (master && AtcMe) {
-                setDeice(deIceTaxiRem2Name, fp, "REM2");
+                setDeice(getDeIceRemoteConfig(fp.GetFlightPlanData().GetOrigin()).names[1], fp, "REM2");
             }
         } else if (FunctionId == TAG_FUNC_DEICE_REMOTE3) {
             if (master && AtcMe) {
-                setDeice(deIceTaxiRem3Name, fp, "REM3");
+                setDeice(getDeIceRemoteConfig(fp.GetFlightPlanData().GetOrigin()).names[2], fp, "REM3");
             }
         } else if (FunctionId == TAG_FUNC_DEICE_REMOTE4) {
             if (master && AtcMe) {
-                setDeice(deIceTaxiRem4Name, fp, "REM4");
+                setDeice(getDeIceRemoteConfig(fp.GetFlightPlanData().GetOrigin()).names[3], fp, "REM4");
             }
         } else if (FunctionId == TAG_FUNC_DEICE_REMOTE5) {
             if (master && AtcMe) {
-                setDeice(deIceTaxiRem5Name, fp, "REM5");
+                setDeice(getDeIceRemoteConfig(fp.GetFlightPlanData().GetOrigin()).names[4], fp, "REM5");
             }
         } else if (FunctionId == TAG_FUNC_NETWORK_STATUS_OPTIONS) {
             if (AtcMe) {

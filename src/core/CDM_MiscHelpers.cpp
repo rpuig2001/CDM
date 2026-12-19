@@ -6,44 +6,40 @@
 #include "src/core/CDMGlobals.hpp"
 
 int CDM::addDeIceTime(string callsign, char wtc) {
-    bool isDeice = false;
     int remNum = getDeIceId(callsign);
 
     if (remNum >= 0) {
-        return getDeIceTime(wtc, remNum);
+        CFlightPlan flightPlan = FlightPlanSelect(callsign.c_str());
+        const string airport = flightPlan.IsValid() ? flightPlan.GetFlightPlanData().GetOrigin() : "";
+        return getDeIceTime(wtc, remNum, airport);
     }
     return 0;
 }
 
-int CDM::getDeIceTime(char wtc, int remNum) {
+DeIceRemoteConfig CDM::getDeIceRemoteConfig(string airport) {
+    boost::to_upper(airport);
+    auto configured = deIceRemoteConfigs.find(airport);
+    if (configured != deIceRemoteConfigs.end()) return configured->second;
+
+    DeIceRemoteConfig defaults;
+    defaults.names = {deIceTaxiRem1Name, deIceTaxiRem2Name, deIceTaxiRem3Name, deIceTaxiRem4Name,
+                      deIceTaxiRem5Name};
+    defaults.additionalTaxiMinutes = {deIceTaxiRem1, deIceTaxiRem2, deIceTaxiRem3, deIceTaxiRem4, deIceTaxiRem5};
+    return defaults;
+}
+
+int CDM::getDeIceTime(char wtc, int remNum, string airport) {
+    const int remoteAllowance = remNum >= 1 && remNum <= 5
+                                   ? getDeIceRemoteConfig(airport).additionalTaxiMinutes[remNum - 1]
+                                   : 0;
     if (wtc == 'L') {
-        if (remNum == 1) return deIceTimeL + deIceTaxiRem1;
-        if (remNum == 2) return deIceTimeL + deIceTaxiRem2;
-        if (remNum == 3) return deIceTimeL + deIceTaxiRem3;
-        if (remNum == 4) return deIceTimeL + deIceTaxiRem4;
-        if (remNum == 5) return deIceTimeL + deIceTaxiRem5;
-        return deIceTimeL;
+        return deIceTimeL + remoteAllowance;
     } else if (wtc == 'M') {
-        if (remNum == 1) return deIceTimeM + deIceTaxiRem1;
-        if (remNum == 2) return deIceTimeM + deIceTaxiRem2;
-        if (remNum == 3) return deIceTimeM + deIceTaxiRem3;
-        if (remNum == 4) return deIceTimeM + deIceTaxiRem4;
-        if (remNum == 5) return deIceTimeM + deIceTaxiRem5;
-        return deIceTimeM;
+        return deIceTimeM + remoteAllowance;
     } else if (wtc == 'H') {
-        if (remNum == 1) return deIceTimeH + deIceTaxiRem1;
-        if (remNum == 2) return deIceTimeH + deIceTaxiRem2;
-        if (remNum == 3) return deIceTimeH + deIceTaxiRem3;
-        if (remNum == 4) return deIceTimeH + deIceTaxiRem4;
-        if (remNum == 5) return deIceTimeH + deIceTaxiRem5;
-        return deIceTimeH;
+        return deIceTimeH + remoteAllowance;
     } else if (wtc == 'J') {
-        if (remNum == 1) return deIceTimeJ + deIceTaxiRem1;
-        if (remNum == 2) return deIceTimeJ + deIceTaxiRem2;
-        if (remNum == 3) return deIceTimeJ + deIceTaxiRem3;
-        if (remNum == 4) return deIceTimeJ + deIceTaxiRem4;
-        if (remNum == 5) return deIceTimeJ + deIceTaxiRem5;
-        return deIceTimeJ;
+        return deIceTimeJ + remoteAllowance;
     }
 
     return deIceTimeM;

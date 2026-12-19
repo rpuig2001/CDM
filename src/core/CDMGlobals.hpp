@@ -15,6 +15,7 @@
 // object is a separate, larger effort.
 
 #include <atomic>
+#include <array>
 #include <cstdint>
 #include <unordered_map>
 #include <unordered_set>
@@ -129,6 +130,13 @@ inline string deIceTaxiRem2Name = "";
 inline string deIceTaxiRem3Name = "";
 inline string deIceTaxiRem4Name = "";
 inline string deIceTaxiRem5Name = "";
+
+struct DeIceRemoteConfig {
+    std::array<string, 5> names{};
+    std::array<int, 5> additionalTaxiMinutes{};
+};
+
+inline unordered_map<string, DeIceRemoteConfig> deIceRemoteConfigs;
 
 // Ftp data
 inline string ftpHost;
