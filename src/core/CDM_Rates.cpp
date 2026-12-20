@@ -282,34 +282,43 @@ Rate CDM::rateForRunway(string airport, string depRwy, string mySid) {
     static unordered_map<string, vector<string>> activeDepRwyCache;
     static unordered_map<string, vector<string>> activeArrRwyCache;
     static time_t activeRwyCacheTime = 0;
-    time_t rwyCacheNow = std::time(nullptr);
-    if (rwyCacheNow - activeRwyCacheTime > 5) {
-        activeDepRwyCache.clear();
-        activeArrRwyCache.clear();
-        string myairport;
-        for (CSectorElement runway = this->SectorFileElementSelectFirst(SECTOR_ELEMENT_RUNWAY); runway.IsValid();
-             runway = this->SectorFileElementSelectNext(runway, SECTOR_ELEMENT_RUNWAY)) {
-            if (runway.IsElementActive(false, 1)) {
-                myairport = runway.GetAirportName();
-                activeArrRwyCache[myairport.substr(0, 4)].push_back(runway.GetRunwayName(1));
+    vector<string> myActiveRwysDep;
+    vector<string> myActiveRwysArr;
+    {
+        static std::mutex activeRwyCacheMutex;
+        std::lock_guard<std::mutex> cacheLock(activeRwyCacheMutex);
+        time_t rwyCacheNow = std::time(nullptr);
+        if (rwyCacheNow - activeRwyCacheTime > 5) {
+            activeDepRwyCache.clear();
+            activeArrRwyCache.clear();
+            string myairport;
+            for (CSectorElement runway = this->SectorFileElementSelectFirst(SECTOR_ELEMENT_RUNWAY); runway.IsValid();
+                 runway = this->SectorFileElementSelectNext(runway, SECTOR_ELEMENT_RUNWAY)) {
+                if (runway.IsElementActive(false, 1)) {
+                    myairport = runway.GetAirportName();
+                    activeArrRwyCache[myairport.substr(0, 4)].push_back(runway.GetRunwayName(1));
+                }
+                if (runway.IsElementActive(false, 0)) {
+                    myairport = runway.GetAirportName();
+                    activeArrRwyCache[myairport.substr(0, 4)].push_back(runway.GetRunwayName(0));
+                }
+                if (runway.IsElementActive(true, 1)) {
+                    myairport = runway.GetAirportName();
+                    activeDepRwyCache[myairport.substr(0, 4)].push_back(runway.GetRunwayName(1));
+                }
+                if (runway.IsElementActive(true, 0)) {
+                    myairport = runway.GetAirportName();
+                    activeDepRwyCache[myairport.substr(0, 4)].push_back(runway.GetRunwayName(0));
+                }
             }
-            if (runway.IsElementActive(false, 0)) {
-                myairport = runway.GetAirportName();
-                activeArrRwyCache[myairport.substr(0, 4)].push_back(runway.GetRunwayName(0));
-            }
-            if (runway.IsElementActive(true, 1)) {
-                myairport = runway.GetAirportName();
-                activeDepRwyCache[myairport.substr(0, 4)].push_back(runway.GetRunwayName(1));
-            }
-            if (runway.IsElementActive(true, 0)) {
-                myairport = runway.GetAirportName();
-                activeDepRwyCache[myairport.substr(0, 4)].push_back(runway.GetRunwayName(0));
-            }
+            activeRwyCacheTime = rwyCacheNow;
         }
-        activeRwyCacheTime = rwyCacheNow;
+
+        auto activeDepRwys = activeDepRwyCache.find(airport);
+        if (activeDepRwys != activeDepRwyCache.end()) myActiveRwysDep = activeDepRwys->second;
+        auto activeArrRwys = activeArrRwyCache.find(airport);
+        if (activeArrRwys != activeArrRwyCache.end()) myActiveRwysArr = activeArrRwys->second;
     }
-    vector<string>& myActiveRwysDep = activeDepRwyCache[airport];
-    vector<string>& myActiveRwysArr = activeArrRwyCache[airport];
 
     for (Rate r : rate) {
         if (r.airport == airport) {
