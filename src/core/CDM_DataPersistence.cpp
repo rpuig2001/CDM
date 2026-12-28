@@ -3,10 +3,11 @@
 // Moved verbatim out of CDMSingle.cpp. See src/core/CDMGlobals.hpp for the shared-state rationale.
 
 #include <mutex>
+
 #include "CDMSingle.hpp"
 #include "src/core/CDMGlobals.hpp"
-#include "third_party/pugixml/pugixml.hpp"
 #include "src/net/SFTP.h"
+#include "third_party/pugixml/pugixml.hpp"
 
 using namespace pugi;
 
@@ -46,9 +47,9 @@ void CDM::saveData(vector<Plane> mySlotList, vector<string> airportSnapshot) {
                             }
                         }
                     }
-                    if (plane.showData &&
-                        (plane.ttot != planeSaved.ttot || plane.tsat != planeSaved.tsat ||
-                         plane.eobt != planeSaved.eobt || plane.flowReason != planeSaved.flowReason || diffDataStored)) {
+                    if (plane.showData && (plane.ttot != planeSaved.ttot || plane.tsat != planeSaved.tsat ||
+                                           plane.eobt != planeSaved.eobt || plane.flowReason != planeSaved.flowReason ||
+                                           diffDataStored)) {
                         updateCdmDataApi(plane);
                     }
                     break;
@@ -178,12 +179,12 @@ void CDM::createJsonVDGS(vector<Plane> slotList, string fileName, string airport
                 if (!rt.IsValid()) {
                     continue;
                 }
-                
+
                 // Check if the correlated flight plan is valid
                 if (!rt.GetCorrelatedFlightPlan().IsValid()) {
                     continue;
                 }
-                
+
                 string tobtString = "", tsatString = "";
                 if (plane.eobt.length() >= 4) {
                     tobtString = plane.eobt;
@@ -196,14 +197,10 @@ void CDM::createJsonVDGS(vector<Plane> slotList, string fileName, string airport
                 lat.SetDouble(rt.GetPosition().GetPosition().m_Latitude);
                 Value lon;
                 lon.SetDouble(rt.GetPosition().GetPosition().m_Longitude);
-                Value icao_type(rt.GetCorrelatedFlightPlan()
-                                    .GetFlightPlanData()
-                                    .GetAircraftFPType(),
+                Value icao_type(rt.GetCorrelatedFlightPlan().GetFlightPlanData().GetAircraftFPType(),
                                 document.GetAllocator());
                 Value callsign(plane.callsign.c_str(), document.GetAllocator());
-                Value destination(rt.GetCorrelatedFlightPlan()
-                                      .GetFlightPlanData()
-                                      .GetDestination(),
+                Value destination(rt.GetCorrelatedFlightPlan().GetFlightPlanData().GetDestination(),
                                   document.GetAllocator());
                 Value tobt(tobtString.substr(0, 4).c_str(), document.GetAllocator());
                 Value tsat(tsatString.substr(0, 4).c_str(), document.GetAllocator());
@@ -220,14 +217,9 @@ void CDM::createJsonVDGS(vector<Plane> slotList, string fileName, string airport
                     Value ctot(plane.ttot.substr(0, 4).c_str(), document.GetAllocator());
                     flight.AddMember("ctot", ctot, document.GetAllocator());
                 }
-                Value runway(rt.GetCorrelatedFlightPlan()
-                                 .GetFlightPlanData()
-                                 .GetDepartureRwy(),
+                Value runway(rt.GetCorrelatedFlightPlan().GetFlightPlanData().GetDepartureRwy(),
                              document.GetAllocator());
-                Value sid(rt.GetCorrelatedFlightPlan()
-                              .GetFlightPlanData()
-                              .GetSidName(),
-                          document.GetAllocator());
+                Value sid(rt.GetCorrelatedFlightPlan().GetFlightPlanData().GetSidName(), document.GetAllocator());
                 flight.AddMember("runway", runway, document.GetAllocator());
                 flight.AddMember("sid", sid, document.GetAllocator());
                 flightsArray.PushBack(flight, document.GetAllocator());
