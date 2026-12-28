@@ -2,6 +2,7 @@
 // CTOT/taxi-zone URL loaders, multithread helper, xml lookup, de-ice id lookup.
 // Moved verbatim out of CDMSingle.cpp. See src/core/CDMGlobals.hpp for the shared-state rationale.
 
+#include <mutex>
 #include "CDMSingle.hpp"
 #include "src/core/CDMGlobals.hpp"
 #include "third_party/pugixml/pugixml.hpp"
@@ -304,13 +305,15 @@ void CDM::uploadFtp(string fileName, string airport, string type) {
 }
 
 void CDM::addLogLine(string text) {
+    static std::mutex logMutex;
+    const std::lock_guard<std::mutex> lock(logMutex);
+
     text = GetTimeNow() + ": " + text;
     std::ofstream file(tfad, std::ios::app);
 
     if (file.is_open()) {
         file << text << std::endl;
     }
-    file.close();
 }
 
 void CDM::removeLog() {
