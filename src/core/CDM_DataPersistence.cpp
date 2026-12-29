@@ -298,7 +298,7 @@ void CDM::uploadFtp(string fileName, string airport, string type) {
 
 void CDM::addLogLine(string text) {
     static std::mutex logMutex;
-    const std::lock_guard lock(logMutex);
+    const std::scoped_lock lock(logMutex);
 
     text = GetTimeNow() + ": " + text;
     std::ofstream file(tfad, std::ios::app);
