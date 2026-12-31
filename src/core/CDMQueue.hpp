@@ -10,6 +10,11 @@ namespace cdm::queue {
 template <typename T>
 using ContainerType = std::vector<T>;
 
+// Predicates must not call methods on the same queue,
+// as the mutex is already locked.
+
+// Results of contains() and size() may become outdated
+// immediately after returning.
 template <typename T>
 class Queue {
    public:
@@ -18,6 +23,7 @@ class Queue {
         queue_.push_back(std::move(val));
     }
 
+    /// Returns true if inserted, false if a matching entry already exists.
     template <typename Predicate>
     bool enqueue_if_absent(T val, Predicate predicate) {
         std::scoped_lock lock(queueMutex_);
@@ -28,6 +34,8 @@ class Queue {
         return false;
     }
 
+    /// Replaces the first matching entry or inserts a new one.
+    /// Returns true if inserted, false if replaced.
     template <typename Predicate>
     bool upsert(T val, Predicate predicate) {
         std::scoped_lock lock(queueMutex_);
@@ -41,6 +49,8 @@ class Queue {
         return true;
     }
 
+    /// Replaces the first matching entry.
+    /// Returns true if replaced, false if none was found.
     template <typename Predicate>
     bool update(T val, Predicate predicate) {
         std::scoped_lock lock(queueMutex_);
@@ -59,8 +69,7 @@ class Queue {
         return std::erase_if(queue_, predicate);
     }
 
-    /// Empties the queue and returns its contents
-    /// Empty queue return an empty `ContainerType<T>`.
+    /// Transfers all entries to the caller for processing outside the lock.
     [[nodiscard]] ContainerType<T> drain() {
         std::scoped_lock lock(queueMutex_);
         ContainerType<T> v;
@@ -72,7 +81,6 @@ class Queue {
     bool contains(Predicate predicate) const {
         std::scoped_lock lock(queueMutex_);
         return std::ranges::any_of(queue_, predicate);
-
     }
 
     std::size_t size() const {
