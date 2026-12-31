@@ -1,8 +1,13 @@
-// Automatic startup, flight-strip annotation get/set, and the periodic background
+// Automatic sdartup, flight-strip annotation get/set, and the periodic background
 // refresh actions 1-4. Moved verbatim out of CDMSingle.cpp.
 // See src/core/CDMGlobals.hpp for the shared-state rationale.
 
+#include <algorithm>
+#include <array>
+#include <string_view>
+
 #include "CDMSingle.hpp"
+#include "CtotScratchpad.hpp"
 #include "src/core/CDMGlobals.hpp"
 #include "src/core/StartupRequests.hpp"
 
@@ -18,7 +23,7 @@ struct VsidScratchUpdate {
 
 std::unordered_map<string, VsidScratchUpdate> vsidScratchUpdates;
 std::unordered_map<string, string> vsidDispatchedRequests;
-}
+}  // namespace
 
 void CDM::OnFlightPlanControllerAssignedDataUpdate(CFlightPlan flightPlan, int dataType) {
     if (dataType != CTR_DATA_TYPE_SCRATCH_PAD_STRING || !flightPlan.IsValid()) return;
@@ -74,8 +79,8 @@ void CDM::processVsidRequests() {
         const string airport = sent->first.substr(0, separator);
         const string callsign = sent->first.substr(separator + 1);
         const auto airportRequests = requests.find(airport);
-        if (!isMasterAirport(airport) ||
-            airportRequests == requests.end() || airportRequests->second.find(callsign) == airportRequests->second.end() ||
+        if (!isMasterAirport(airport) || airportRequests == requests.end() ||
+            airportRequests->second.find(callsign) == airportRequests->second.end() ||
             airportRequests->second.at(callsign) != sent->second) {
             sent = vsidDispatchedRequests.erase(sent);
         } else {
@@ -88,13 +93,16 @@ void CDM::processVsidRequests() {
         for (const auto& request : airport.second) {
             const string key = airport.first + "|" + request.first;
             if (vsidDispatchedRequests.find(key) != vsidDispatchedRequests.end() ||
-                vsidScratchUpdates.find(request.first) != vsidScratchUpdates.end()) continue;
+                vsidScratchUpdates.find(request.first) != vsidScratchUpdates.end())
+                continue;
             CFlightPlan flightPlan = FlightPlanSelect(request.first.c_str());
             if (!flightPlan.IsValid() || !updateFlightRange(flightPlan, CRadarTarget()) ||
-                string(flightPlan.GetFlightPlanData().GetOrigin()) != airport.first) continue;
+                string(flightPlan.GetFlightPlanData().GetOrigin()) != airport.first)
+                continue;
             const string groundState = flightPlan.GetGroundState();
-            if (request.second == "STUP" && (groundState == "STUP" || groundState == "ST-UP" ||
-                groundState == "PUSH" || groundState == "TAXI" || groundState == "DEPA")) continue;
+            if (request.second == "STUP" && (groundState == "STUP" || groundState == "ST-UP" || groundState == "PUSH" ||
+                                             groundState == "TAXI" || groundState == "DEPA"))
+                continue;
             const string previous = flightPlan.GetControllerAssignedData().GetScratchPadString();
             if (!previous.empty() && previous[0] == '.') continue;
             const string message = vsidRequestScratchpad(request.second, std::time(nullptr));
@@ -111,8 +119,7 @@ void CDM::tryAutoSetStup(CFlightPlan fp, Plane flight) {
     if (!fp.IsValid() || !fp.GetClearenceFlag() || getFlightStripInfo(fp, 10) != "1") {
         return;
     }
-    if (!flight.isCdmAirport || !flight.showData ||
-        (flight.tsat.length() != 4 && flight.tsat.length() != 6) ||
+    if (!flight.isCdmAirport || !flight.showData || (flight.tsat.length() != 4 && flight.tsat.length() != 6) ||
         flight.tsat.find_first_not_of("0123456789") != string::npos) {
         return;
     }
@@ -136,8 +143,8 @@ void CDM::tryAutoSetStup(CFlightPlan fp, Plane flight) {
         return;
     }
     const string groundState = fp.GetGroundState();
-    if (groundState == "STUP" || groundState == "ST-UP" || groundState == "PUSH" ||
-        groundState == "TAXI" || groundState == "DEPA") {
+    if (groundState == "STUP" || groundState == "ST-UP" || groundState == "PUSH" || groundState == "TAXI" ||
+        groundState == "DEPA") {
         return;
     }
 
@@ -266,6 +273,41 @@ void CDM::processPendingDepaStripClears() {
 
         if (!getFlightStripInfo(flightPlan, 3).empty()) setFlightStripInfo(flightPlan, "", 3);
         if (!atotEnabled && !getFlightStripInfo(flightPlan, 4).empty()) setFlightStripInfo(flightPlan, "", 4);
+    }
+}
+
+void CDM::processPendingScratchpadUpdates() {
+    auto pendingUpdates = pendingScratchpadUpdates_.drain();
+
+    for (const auto& update : pendingUpdates) {
+        CFlightPlan fplSelect = FlightPlanSelect(update.callsign.c_str());
+        if (!fplSelect.IsValid()) {
+            continue;
+        }
+
+        static constexpr std::array<std::string_view, 5> sug{"STUP", "ST-UP", "PUSH", "TAXI", "DEPA"};
+        if (std::ranges::find(sug, fplSelect.GetGroundState()) != sug.end()) {
+            continue;
+        }
+
+        if (update.action == ScratchpadAction::SetCtot && remarksOptionCtot) {
+            const std::string scratchPadOld = fplSelect.GetControllerAssignedData().GetScratchPadString();
+            std::string scratchPadNew = ctot_scratchpad::setCtotRemark(scratchPadOld, update.value);
+            if (scratchPadNew != scratchPadOld) {
+                fplSelect.GetControllerAssignedData().SetScratchPadString(scratchPadNew.c_str());
+            }
+        } else if (update.action == ScratchpadAction::SetTsat && remarksOption) {
+            const std::string_view scratchPadOld = fplSelect.GetControllerAssignedData().GetScratchPadString();
+            if (scratchPadOld != update.value.substr(0, 4)) {
+                fplSelect.GetControllerAssignedData().SetScratchPadString(update.value.substr(0, 4).c_str());
+            }
+        } else if (update.action == ScratchpadAction::RemoveCtot && remarksOptionCtot) {
+            string scratchPadOld = fplSelect.GetControllerAssignedData().GetScratchPadString();
+            string scratchPadUpdated = ctot_scratchpad::removeCtotRemark(scratchPadOld);
+            if (scratchPadUpdated != scratchPadOld) {
+                fplSelect.GetControllerAssignedData().SetScratchPadString(scratchPadUpdated.c_str());
+            }
+        }
     }
 }
 

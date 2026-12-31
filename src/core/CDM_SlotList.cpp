@@ -1,21 +1,23 @@
 // Slot-list recalculation background pass + windowed TTOT algorithm, moved verbatim out of
 // CDMSingle.cpp. See src/core/CDMGlobals.hpp for the shared-state rationale.
 
-#include "CDMSingle.hpp"
-#include "src/core/CDMGlobals.hpp"
-#include "src/core/BlockEligibility.hpp"
-#include "src/core/CtotScratchpad.hpp"
-#include "src/core/SlotSeparation.hpp"
-
+#include <algorithm>
+#include <array>
 #include <cmath>
+#include <string_view>
+
+#include "CDMSingle.hpp"
+#include "src/core/BlockEligibility.hpp"
+#include "src/core/CDMGlobals.hpp"
+#include "src/core/SlotSeparation.hpp"
 
 // CTOT flights remain eligible after TSAT passes until a ground state is set.
 static bool isFrozenSlot(const Plane& p, const string& timeNow) {
     for (const string& cs : finalTimesList) {
         if (cs == p.callsign) return true;
     }
-    return !(p.hasManualCtot && !p.ctot.empty()) && p.tsat.length() >= 4 &&
-           isdigit((unsigned char)p.tsat[0]) && stoi(p.tsat) < stoi(timeNow);
+    return !(p.hasManualCtot && !p.ctot.empty()) && p.tsat.length() >= 4 && isdigit((unsigned char)p.tsat[0]) &&
+           stoi(p.tsat) < stoi(timeNow);
 }
 
 static const string& sequencingTtot(const Plane& plane) {
@@ -37,26 +39,34 @@ vector<Plane> CDM::backgroundProcess_recaulculate() {
             // Update TSAT in scratchpad if enabled remarksOption
             if (remarksOption || remarksOptionCtot) {
                 CFlightPlan fplSelect = FlightPlanSelect(copySlotList[i].callsign.c_str());
-                string testTsat = copySlotList[i].tsat;
-                string testCtot = copySlotList[i].ctot;
+                const std::string_view testTsat = copySlotList[i].tsat;
+                const std::string_view testCtot = copySlotList[i].ctot;
                 if (!fplSelect.IsValid()) {
                     continue;
                 }
-                if ((string)fplSelect.GetGroundState() != "STUP" && (string)fplSelect.GetGroundState() != "ST-UP" &&
-                    (string)fplSelect.GetGroundState() != "PUSH" && (string)fplSelect.GetGroundState() != "TAXI" &&
-                    (string)fplSelect.GetGroundState() != "DEPA") {
+                static constexpr std::array<std::string_view, 5> sug{"STUP", "ST-UP", "PUSH", "TAXI", "DEPA"};
+                const std::string_view groundState = fplSelect.GetGroundState();
+                const bool sugSet = std::ranges::find(sug, groundState) != sug.end();
+
+                if (!sugSet) {
+                    std::string_view callsign = copySlotList[i].callsign;
+                    auto predicate = [callsign](const ScratchpadUpdate& entry) { return entry.callsign == callsign; };
+
                     if (testCtot.length() >= 4 && remarksOptionCtot) {
-                        const string scratchPadOld = fplSelect.GetControllerAssignedData().GetScratchPadString();
-                        fplSelect.GetControllerAssignedData().SetScratchPadString(
-                            ctot_scratchpad::setCtotRemark(scratchPadOld, testCtot).c_str());
+                        auto update = ScratchpadUpdate{.callsign = copySlotList[i].callsign,
+                                                       .action = ScratchpadAction::SetCtot,
+                                                       .value = copySlotList[i].ctot};
+                        pendingScratchpadUpdates_.upsert(std::move(update), predicate);
                     } else if (testTsat.length() >= 4 && remarksOption) {
-                        fplSelect.GetControllerAssignedData().SetScratchPadString(testTsat.substr(0, 4).c_str());
+                        auto update = ScratchpadUpdate{.callsign = copySlotList[i].callsign,
+                                                       .action = ScratchpadAction::SetTsat,
+                                                       .value = copySlotList[i].tsat};
+                        pendingScratchpadUpdates_.upsert(std::move(update), predicate);
                     } else if (testCtot == "" && remarksOptionCtot) {
-                        string scratchPadOld = fplSelect.GetControllerAssignedData().GetScratchPadString();
-                        string scratchPadUpdated = ctot_scratchpad::removeCtotRemark(scratchPadOld);
-                        if (scratchPadUpdated != scratchPadOld) {
-                            fplSelect.GetControllerAssignedData().SetScratchPadString(scratchPadUpdated.c_str());
-                        }
+                        auto update = ScratchpadUpdate{.callsign = copySlotList[i].callsign,
+                                                       .action = ScratchpadAction::RemoveCtot,
+                                                       .value = std::string{}};
+                        pendingScratchpadUpdates_.upsert(std::move(update), predicate);
                     }
                 }
             }
@@ -76,8 +86,9 @@ vector<Plane> CDM::backgroundProcess_recaulculate() {
 
             string timeNow = GetActualTime() + "00";
             bool acftInLastTsatMinutes = isFrozenSlot(copySlotList[i], timeNow) && !aicraftInFinalTimesList;
-            
-            //Run always this when ATOT enabled to keep flights in sequence and keep rolling/updated TTOT in the order affecting not yet modified flights
+
+            // Run always this when ATOT enabled to keep flights in sequence and keep rolling/updated TTOT in the order
+            // affecting not yet modified flights
             if ((atotEnabled || !aicraftInFinalTimesList) && !acftInLastTsatMinutes) {
                 CFlightPlan myFlightPlan = FlightPlanSelect(myCallsign.c_str());
                 if (!myFlightPlan.IsValid()) {
@@ -185,7 +196,7 @@ vector<Plane> CDM::backgroundProcess_recaulculate() {
 
                 if (!isDeparted && copySlotList[i].hasManualCtot && copySlotList[i].ctot != "") {
                     string ctotTTOT = copySlotList[i].ctot + "00";
-                    string ctotTSAT  = calculateLessTime(ctotTTOT, myTTime);
+                    string ctotTSAT = calculateLessTime(ctotTTOT, myTTime);
                     // Only use CTOT if it doesn't push TSAT before EOBT
                     int tsatEobtDiff = ToMinutes(ctotTSAT) - ToMinutes(myEOBT);
                     if (tsatEobtDiff < -720)
@@ -218,7 +229,8 @@ vector<Plane> CDM::backgroundProcess_recaulculate() {
                     }
                 }
 
-                Plane item = refreshTimes(copySlotList[i], planesToCheck, myFlightPlan, myCallsign, myEOBT, myTSAT, myTTOT,
+                Plane item =
+                    refreshTimes(copySlotList[i], planesToCheck, myFlightPlan, myCallsign, myEOBT, myTSAT, myTTOT,
                                  myAirport, myTTime, myDepRwy, dataRate, true, aicraftInFinalTimesList);
                 item.atot = copySlotList[i].atot;
                 tempSlotList.push_back(item);
@@ -285,7 +297,8 @@ Plane CDM::refreshTimes(Plane plane, vector<Plane> planes, CFlightPlan FlightPla
         int runwayPressureValue = 0;
         if (runwayPressureMinutes >= 0) {
             runwayPressureValue = runwayPressureMinutes;
-            if (dataRatePos < dataRate.ratesRunwayPressure.size() && !dataRate.ratesRunwayPressure[dataRatePos].empty()) {
+            if (dataRatePos < dataRate.ratesRunwayPressure.size() &&
+                !dataRate.ratesRunwayPressure[dataRatePos].empty()) {
                 try {
                     int configuredRunwayPressure = stoi(dataRate.ratesRunwayPressure[dataRatePos]);
                     if (configuredRunwayPressure >= 0) runwayPressureValue = configuredRunwayPressure;
@@ -304,7 +317,7 @@ Plane CDM::refreshTimes(Plane plane, vector<Plane> planes, CFlightPlan FlightPla
         double rateHour = (double)60 / rate;
 
         okToLook = true;
-        //Disabled to allow modifications of all flights without GND Status, not only in the future.
+        // Disabled to allow modifications of all flights without GND Status, not only in the future.
         /*string checkedTSAT = plane.tsat;
         if (stoi(checkedTSAT) >= stoi(timeNow)) {
             okToLook = true;
@@ -329,11 +342,12 @@ Plane CDM::refreshTimes(Plane plane, vector<Plane> planes, CFlightPlan FlightPla
                 }
                 if (correctTTOT) {
                     if (bmiMode) {
-                        TTOTFinal = getCorrectTTOT_Windowed(TTOTFinal, plane.hasManualCtot, planes, rate, plane.callsign, origin,
-                                                        depRwy, timeNow, taxiTime, mySid, aicraftInFinalTimesList);
+                        TTOTFinal =
+                            getCorrectTTOT_Windowed(TTOTFinal, plane.hasManualCtot, planes, rate, plane.callsign,
+                                                    origin, depRwy, timeNow, taxiTime, mySid, aicraftInFinalTimesList);
                     } else {
                         TTOTFinal = getCorrectTTOT(TTOTFinal, plane.hasManualCtot, planes, rate, plane.callsign, origin,
-                                                        depRwy, timeNow, taxiTime, mySid, dataRate, sameOrDependantRwys);
+                                                   depRwy, timeNow, taxiTime, mySid, dataRate, sameOrDependantRwys);
                     }
                 }
 
@@ -345,8 +359,8 @@ Plane CDM::refreshTimes(Plane plane, vector<Plane> planes, CFlightPlan FlightPla
                         auto secondsSinceMidnight = [](const string& time) {
                             string normalizedTime = time;
                             if (normalizedTime.length() == 4) normalizedTime += "00";
-                            return stoi(normalizedTime.substr(0, 2)) * 3600 +
-                                   stoi(normalizedTime.substr(2, 2)) * 60 + stoi(normalizedTime.substr(4, 2));
+                            return stoi(normalizedTime.substr(0, 2)) * 3600 + stoi(normalizedTime.substr(2, 2)) * 60 +
+                                   stoi(normalizedTime.substr(4, 2));
                         };
                         int queueDelaySeconds = secondsSinceMidnight(TSATfinal) - secondsSinceMidnight(EOBT);
                         if (queueDelaySeconds < -43200) queueDelaySeconds += 86400;
@@ -366,16 +380,19 @@ Plane CDM::refreshTimes(Plane plane, vector<Plane> planes, CFlightPlan FlightPla
                                     (peerAtot.length() != 4 && peerAtot.length() != 6) ||
                                     (peer.tsat.length() != 4 && peer.tsat.length() != 6) ||
                                     peerAtot.find_first_not_of("0123456789") != string::npos ||
-                                    peer.tsat.find_first_not_of("0123456789") != string::npos) continue;
+                                    peer.tsat.find_first_not_of("0123456789") != string::npos)
+                                    continue;
 
-                                int timeToSlotSeconds = secondsSinceMidnight(TTOTFinal) - secondsSinceMidnight(peerAtot);
+                                int timeToSlotSeconds =
+                                    secondsSinceMidnight(TTOTFinal) - secondsSinceMidnight(peerAtot);
                                 if (timeToSlotSeconds < -43200) timeToSlotSeconds += 86400;
                                 if (timeToSlotSeconds > 43200) timeToSlotSeconds -= 86400;
                                 if (timeToSlotSeconds < 0 || timeToSlotSeconds > pressureSeconds) continue;
 
                                 CFlightPlan peerFlightPlan = FlightPlanSelect(peer.callsign.c_str());
                                 if (!peerFlightPlan.IsValid() ||
-                                    string(peerFlightPlan.GetFlightPlanData().GetOrigin()) != origin) continue;
+                                    string(peerFlightPlan.GetFlightPlanData().GetOrigin()) != origin)
+                                    continue;
                                 string peerRunway = peerFlightPlan.GetFlightPlanData().GetDepartureRwy();
                                 string peerSid = peerFlightPlan.GetFlightPlanData().GetSidName();
                                 bool sharesQueue = peerRunway == depRwy;
@@ -388,15 +405,18 @@ Plane CDM::refreshTimes(Plane plane, vector<Plane> planes, CFlightPlan FlightPla
                                 }
                                 if (!sharesQueue) continue;
 
-                                int peerQueueWaitSeconds = secondsSinceMidnight(peerAtot) - secondsSinceMidnight(peer.tsat);
+                                int peerQueueWaitSeconds =
+                                    secondsSinceMidnight(peerAtot) - secondsSinceMidnight(peer.tsat);
                                 if (peerQueueWaitSeconds < -43200) peerQueueWaitSeconds += 86400;
                                 if (peerQueueWaitSeconds > 43200) peerQueueWaitSeconds -= 86400;
                                 peerQueueWaitSeconds -= stoi(getTaxiTime(peer.callsign)) * 60;
                                 totalQueueWaitSeconds += max(0, peerQueueWaitSeconds);
                                 queuePeerCount++;
                             }
-                            pressureSeconds = queuePeerCount == 0 ? 0 :
-                                min(pressureSeconds, static_cast<int>(totalQueueWaitSeconds / queuePeerCount));
+                            pressureSeconds =
+                                queuePeerCount == 0
+                                    ? 0
+                                    : min(pressureSeconds, static_cast<int>(totalQueueWaitSeconds / queuePeerCount));
                         }
                         int allowedQueueWaitSeconds = max(0, queueDelaySeconds - pressureSeconds);
                         string earliestTsat = calculateTime(EOBT, allowedQueueWaitSeconds / 60.0);
@@ -423,7 +443,8 @@ Plane CDM::refreshTimes(Plane plane, vector<Plane> planes, CFlightPlan FlightPla
                     string TTOT = TTOTFinal.c_str();
                     if (plane.hasManualCtot) {
                         if (aircraftFind) {
-                            if ((TTOT != plane.ttot || TSAT != plane.tsat) && TTOT.length() >= 4 && TSAT.length() >= 4) {
+                            if ((TTOT != plane.ttot || TSAT != plane.tsat) && TTOT.length() >= 4 &&
+                                TSAT.length() >= 4) {
                                 Plane p(callsign, EOBT, TSAT, TTOT, plane.ctot, myFlow, plane.hasManualCtot, true,
                                         true);
                                 p.atot = plane.atot;
@@ -441,7 +462,8 @@ Plane CDM::refreshTimes(Plane plane, vector<Plane> planes, CFlightPlan FlightPla
                         }
                     } else {
                         if (aircraftFind) {
-                            if ((TTOT != plane.ttot || TSAT != plane.tsat) && TTOT.length() >= 4 && TSAT.length() >= 4) {
+                            if ((TTOT != plane.ttot || TSAT != plane.tsat) && TTOT.length() >= 4 &&
+                                TSAT.length() >= 4) {
                                 Plane p(callsign, EOBT, TSAT, TTOT, plane.ctot, myFlow, plane.hasManualCtot, true,
                                         true);
                                 p.atot = plane.atot;
@@ -644,13 +666,13 @@ string CDM::getCorrectTTOT_Windowed(string TTOTInitial, bool hasManualCtot, cons
         int hhStart = v / 10000;
         int mmStart = (v / 100) % 100;
         int windowIndex = mmStart / windowMinutes;
-        
+
         // Check for custom capacity override first
         auto customCap = getCustomBlockCapacity(depRwy, hhStart, windowIndex);
         if (customCap >= 0) {  // -1 means not set, any value >= 0 is valid (including 0)
             return customCap;
         }
-        
+
         // Fall back to calculated capacity with evenly-spaced remainder distribution
         // e.g. rate=40: base=6, remainder=4, spacing=1.5 -> +1 at blocks 0,1,3,4
         if (remainder > 0) {
@@ -686,7 +708,8 @@ string CDM::getCorrectTTOT_Windowed(string TTOTInitial, bool hasManualCtot, cons
 
             CFlightPlan listFlightPlan = FlightPlanSelect(listCallsign.c_str());
             if (!listFlightPlan.IsValid()) continue;
-            if (!isEligibleForBlock(isFlightWithinControllerRange(listCallsign), listFlightPlan.GetGroundState())) continue;
+            if (!isEligibleForBlock(isFlightWithinControllerRange(listCallsign), listFlightPlan.GetGroundState()))
+                continue;
 
             string listSid = listFlightPlan.GetFlightPlanData().GetSidName();
 
@@ -708,7 +731,7 @@ string CDM::getCorrectTTOT_Windowed(string TTOTInitial, bool hasManualCtot, cons
             if (!depRwyFound) listDepRwy = depRwy;
 
             bool sameOrDependantRwys = (depRwy == listDepRwy);
-            
+
             // Check dependent runways
             if (origin != "" && depRwy != "") {
                 Rate dataRate = rateForRunway(origin, depRwy, mySid);
