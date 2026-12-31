@@ -53,6 +53,7 @@ void CDM::refreshFlightTimes() {
         }
         processPendingFlightStripUpdates();
         processPendingDepaStripClears();
+        processPendingScratchpadUpdates();
     } catch (const std::exception& error) {
         addLogLine("ERROR: Unhandled exception refreshFlightTimes: " + string(error.what()));
     } catch (...) {
