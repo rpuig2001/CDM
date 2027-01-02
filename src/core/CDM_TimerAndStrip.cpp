@@ -180,7 +180,7 @@ string CDM::getFlightStripInfo(CFlightPlan FlightPlan, int position) {
     return "";
 }
 
-void CDM::setFlightStripInfo(CFlightPlan FlightPlan, string text, int position) {
+bool CDM::setFlightStripInfo(CFlightPlan FlightPlan, string text, int position) {
     if (position >= 0 && position <= 11 && FlightPlan.IsValid()) {
         //   0    1    2    3   4     5       6       7       8     9       10          11
         // ASRT/TSAC/TOBT/TSAT/TTOT/deIce/ecfmpId/manualCtot/CTOC/setBy/autoStartup/ATOT
@@ -203,7 +203,8 @@ void CDM::setFlightStripInfo(CFlightPlan FlightPlan, string text, int position) 
                 finalString += "/";
             }
         }
-        if (FlightPlan.GetControllerAssignedData().SetFlightStripAnnotation(0, finalString.c_str()) && position == 0) {
+        const bool updated = FlightPlan.GetControllerAssignedData().SetFlightStripAnnotation(0, finalString.c_str());
+        if (updated && position == 0) {
             const string callsign = FlightPlan.GetCallsign();
             std::lock_guard<std::mutex> lock(asrtListMutex);
             for (size_t i = 0; i < asrtList.size();) {
@@ -217,7 +218,9 @@ void CDM::setFlightStripInfo(CFlightPlan FlightPlan, string text, int position) 
                 asrtList.push_back({callsign, text});
             }
         }
+        return updated;
     }
+    return false;
 }
 
 void CDM::queueFlightStripUpdate(const string& callsign, const string& text, int position) {
@@ -242,6 +245,33 @@ void CDM::processPendingFlightStripUpdates() {
         if (getFlightStripInfo(flightPlan, update.first.second) != update.second) {
             setFlightStripInfo(flightPlan, update.second, update.first.second);
         }
+    }
+
+    for (const auto& update : pilotTobtUpdates_.takePending()) {
+        CFlightPlan flightPlan = FlightPlanSelect(update.first.c_str());
+        if (!flightPlan.IsValid() || !isFlightWithinControllerRange(update.first)) {
+            addLogLine("Pilot TOBT not applied for " + update.first + ": flight unavailable or outside controller range");
+            continue;
+        }
+        const string origin = flightPlan.GetFlightPlanData().GetOrigin();
+        if (!isMasterAirport(origin)) {
+            addLogLine("Pilot TOBT not applied for " + update.first + ": airport is not master");
+            continue;
+        }
+        const string groundState = flightPlan.GetGroundState();
+        if (groundState == "STUP" || groundState == "ST-UP" || groundState == "PUSH" ||
+            groundState == "TAXI" || groundState == "DEPA" ||
+            (tobtReqAfterAsrtDisabledOption && !getFlightStripInfo(flightPlan, 0).empty())) {
+            addLogLine("Pilot TOBT not applied for " + update.first + ": flight is no longer eligible");
+            continue;
+        }
+        if (getFlightStripInfo(flightPlan, 2) != update.second &&
+            !setFlightStripInfo(flightPlan, update.second, 2)) {
+            addLogLine("Pilot TOBT not applied for " + update.first + ": EuroScope rejected " + update.second);
+            continue;
+        }
+        pilotTobtUpdates_.applied(update.first, update.second);
+        addLogLine("Pilot TOBT applied for " + update.first + ": " + update.second);
     }
 }
 

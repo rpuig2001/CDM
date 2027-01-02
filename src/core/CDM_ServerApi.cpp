@@ -963,6 +963,29 @@ void CDM::getNetworkTobt() {
         vector<Plane> mySlotList = slotList;
         std::vector<vector<string>> toAdd;
 
+        auto processPilotTobt = [&](const string& callsign, const string& tobt) {
+            if (!pilotTobtUpdates_.observe(callsign, tobt)) {
+                addLogLine("Queued pilot TOBT for " + callsign + ": " + tobt);
+                return;
+            }
+            try {
+                string url = cdmServerUrl + "/ifps/dpi?callsign=" + callsign + "&value=REQTOBT/NULL/NULL";
+                std::unordered_map<std::string, std::string> headers = {{"x-api-key", apikey}};
+                const auto response = restclient_->post(url, "", headers);
+                if (response.statusCode >= 200 && response.statusCode < 300 &&
+                    boost::trim_copy(response.body) == "true") {
+                    pilotTobtUpdates_.acknowledged(callsign, tobt);
+                    addLogLine("Pilot TOBT acknowledged for " + callsign + ": " + tobt);
+                    runDetachedTask(&CDM::getCdmServerStatus);
+                } else {
+                    addLogLine("Pilot TOBT acknowledgement failed for " + callsign + ": " + tobt +
+                               "; HTTP " + to_string(response.statusCode));
+                }
+            } catch (const std::exception& error) {
+                addLogLine("Pilot TOBT acknowledgement failed for " + callsign + ": " + error.what());
+            }
+        };
+
         for (vector<string> plane : planes) {
             bool updated = false;
             if (plane.size() == 4) {
@@ -1006,13 +1029,13 @@ void CDM::getNetworkTobt() {
                                 (string)fp.GetGroundState() != "TAXI" && 
                                 (string)fp.GetGroundState() != "DEPA") 
                                 {
-                                    addLogLine("Updating TOBT for: " + mySlotList[i].callsign +
+                                    addLogLine("Received pilot TOBT for: " + mySlotList[i].callsign +
                                                " Old: " + mySlotList[i].eobt + " New: " + plane[1] + "00");
                                     /*int posPlane = getPlanePosition(mySlotList[i].callsign);
                                     if (posPlane != -1) {
                                             slotList.erase(slotList.begin() + posPlane);
                                     }*/
-                                    queueFlightStripUpdate(mySlotList[i].callsign, plane[1], 2);
+                                    processPilotTobt(mySlotList[i].callsign, plane[1]);
                                     bool found = false;
                                     for (string callsign : reqTobtList) {
                                         if (callsign == mySlotList[i].callsign) {
@@ -1021,7 +1044,6 @@ void CDM::getNetworkTobt() {
                                         }
                                     }
                                     if (!found) reqTobtList.push_back(mySlotList[i].callsign);
-                                    setCdmSts(plane[0], "REQTOBT/NULL/NULL");
                                     // Trigger TOBT update to update TAXI TIME
                                     // setOBTApi(plane[0], plane[1], true, false);
                                     updated = true;
@@ -1031,12 +1053,12 @@ void CDM::getNetworkTobt() {
                     } 
                     if (!found) {
                         if (plane[1] != "") {
-                            addLogLine("Updating TOBT for: " + plane[0] + " Old: outdated New: " + plane[1] + "00");
+                            addLogLine("Received pilot TOBT for: " + plane[0] + " Old: unavailable New: " + plane[1] + "00");
                             CFlightPlan fp = FlightPlanSelect(plane[0].c_str());
                             if (!fp.IsValid() || !isFlightWithinControllerRange(plane[0])) {
                                 continue;
                             }
-                            queueFlightStripUpdate(plane[0], plane[1], 2);
+                            processPilotTobt(plane[0], plane[1]);
                             bool found = false;
                             for (string callsign : reqTobtList) {
                                 if (callsign == plane[0]) {
@@ -1045,7 +1067,6 @@ void CDM::getNetworkTobt() {
                                 }
                             }
                             if (!found) reqTobtList.push_back(plane[0]);
-                            setCdmSts(plane[0], "REQTOBT/NULL/NULL");
                             // Trigger TOBT update to update TAXI TIME
                             //setOBTApi(plane[0], plane[1], true, false);
                             updated = true;

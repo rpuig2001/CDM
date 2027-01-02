@@ -20,6 +20,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "src/core/PilotTobtUpdates.hpp"
 #include "src/models/Constant.hpp"
 #include "src/models/Plane.h"
 #include "src/models/Rate.h"
@@ -426,7 +427,7 @@ class CDM : public EuroScopePlugIn::CPlugIn {
 
     string getFlightStripInfo(CFlightPlan FlightPlan, int position);
 
-    void setFlightStripInfo(CFlightPlan FlightPlan, string text, int position);
+    bool setFlightStripInfo(CFlightPlan FlightPlan, string text, int position);
 
     void queueFlightStripUpdate(const string& callsign, const string& text, int position);
 
@@ -486,6 +487,7 @@ class CDM : public EuroScopePlugIn::CPlugIn {
     std::chrono::steady_clock::time_point lastFlightTimesRefresh_{};
     std::mutex pendingFlightStripUpdatesMutex_;
     std::map<std::pair<string, int>, string> pendingFlightStripUpdates_;
+    PilotTobtUpdates pilotTobtUpdates_;
     std::mutex pendingDepaStripClearsMutex_;
     std::unordered_set<string> pendingDepaStripClears_;
 

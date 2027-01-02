@@ -3,6 +3,46 @@
 #include "core/CtotScratchpad.hpp"
 #include "core/BlockEligibility.hpp"
 #include "core/SlotSeparation.hpp"
+#include "core/PilotTobtUpdates.hpp"
+
+TEST(PilotTobtUpdates, AcknowledgesOnlyAfterSuccessfulApplication) {
+    PilotTobtUpdates updates;
+    EXPECT_FALSE(updates.observe("SWR118", "1335"));
+    EXPECT_EQ(updates.takePending().at("SWR118"), "1335");
+    EXPECT_FALSE(updates.observe("SWR118", "1335"));
+    EXPECT_EQ(updates.takePending().at("SWR118"), "1335");
+    updates.applied("SWR118", "1335");
+    EXPECT_TRUE(updates.observe("SWR118", "1335"));
+    updates.acknowledged("SWR118", "1335");
+    EXPECT_FALSE(updates.observe("SWR118", "1335"));
+}
+
+TEST(PilotTobtUpdates, NewerRequestSupersedesAnInFlightUpdate) {
+    PilotTobtUpdates updates;
+    EXPECT_FALSE(updates.observe("SWR118", "1330"));
+    updates.takePending();
+    EXPECT_FALSE(updates.observe("SWR118", "1335"));
+    updates.applied("SWR118", "1330");
+    EXPECT_EQ(updates.takePending().at("SWR118"), "1335");
+    updates.applied("SWR118", "1335");
+    EXPECT_TRUE(updates.observe("SWR118", "1335"));
+    updates.acknowledged("SWR118", "1330");
+    EXPECT_TRUE(updates.observe("SWR118", "1335"));
+}
+
+TEST(PilotTobtUpdates, RetriesAcknowledgementAndPreservesNewerValues) {
+    PilotTobtUpdates updates;
+    EXPECT_FALSE(updates.observe("SWR118", "1330"));
+    updates.takePending();
+    updates.applied("SWR118", "1330");
+    EXPECT_TRUE(updates.observe("SWR118", "1330"));
+    EXPECT_TRUE(updates.observe("SWR118", "1330"));
+    EXPECT_FALSE(updates.observe("SWR118", "1335"));
+    updates.acknowledged("SWR118", "1330");
+    EXPECT_EQ(updates.takePending().at("SWR118"), "1335");
+    updates.applied("SWR118", "1335");
+    EXPECT_TRUE(updates.observe("SWR118", "1335"));
+}
 
 TEST(SlotSeparation, UsesSecondsAndRespectsMinimumSpacing) {
     std::string candidate = "180000";
