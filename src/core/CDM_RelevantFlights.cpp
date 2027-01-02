@@ -2,10 +2,10 @@
 // checkbox toggle dialog handler. Moved verbatim out of CDMSingle.cpp.
 // See src/core/CDMGlobals.hpp for the shared-state rationale.
 
+#include <thread>
+
 #include "CDMSingle.hpp"
 #include "src/core/CDMGlobals.hpp"
-
-#include <thread>
 
 void CDM::getCdmServerRelevantFlights() {
     if (serverEnabled && showAtfcmList) {
@@ -70,6 +70,7 @@ void CDM::getCdmServerRelevantFlights() {
                         std::string isExcluded = cleanString(atfcm["excluded"]);
                         std::string isRea = cleanString(atfcm["isRea"]);
                         std::string isSir = cleanString(atfcm["SIR"]);
+                        std::string isSwm = cleanString(atfcm["SWM"]);
 
                         if (mostPenalisingRegulation.length() <= 2 && ctot.length() > 2) {
                             mostPenalisingRegulation = "N/A";
@@ -77,7 +78,7 @@ void CDM::getCdmServerRelevantFlights() {
 
                         relevantFlightsTemp.push_back({callsign, departure, arrival, eobt, tobt, taxi, ctot, aobt, eta,
                                                        mostPenalisingRegulation, atfcmStatus, informed, isCdm,
-                                                       isExcluded, isRea, isSir});
+                                                       isExcluded, isRea, isSir, isSwm});
                     }
                 }
             }
@@ -97,9 +98,7 @@ string CDM::getFilterFlightsText() { return flightsFilterText; }
 
 vector<vector<string>> CDM::returnRelevantFlights() { return relevantFlights; }
 
-bool CDM::isDepartureAtcOffline(const string& airport) const {
-    return vatsimAtcStatus_.isConfirmedOffline(airport);
-}
+bool CDM::isDepartureAtcOffline(const string& airport) const { return vatsimAtcStatus_.isConfirmedOffline(airport); }
 
 vector<string> CDM::getMasterAirports() {
     std::lock_guard<std::mutex> lock(masterAirportsMutex);
