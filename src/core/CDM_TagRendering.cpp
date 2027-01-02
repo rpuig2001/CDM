@@ -1541,7 +1541,7 @@ void CDM::OnGetTagItem(CFlightPlan FlightPlan, CRadarTarget RadarTarget, int Ite
                                         ItemRGB = TAG_GREEN;
                                         if (SU_ISSET) ItemRGB = SU_SET_COLOR;
                                         strcpy_s(sItemString, 16, "____");
-                                    } else if (ctotRef.length() < 4) {
+                                    } else if (ctotRef.length() < 4 || annotCTOC.length() < 4) {
                                         ItemRGB = SU_ISSET ? SU_SET_COLOR : TAG_ORANGE;
                                         strcpy_s(sItemString, 16, annotCTOC.c_str());
                                     } else {
@@ -2362,7 +2362,7 @@ void CDM::OnGetTagItem(CFlightPlan FlightPlan, CRadarTarget RadarTarget, int Ite
                                 }
                             }
 
-                            if (!annotCTOC.empty() && ctotRef.length() >= 4) {
+                            if (annotCTOC.length() >= 4 && ctotRef.length() >= 4) {
                                 string CTOThour = ctotRef.substr(0, 2);
                                 string CTOTmin = ctotRef.substr(2, 2);
                                 string CTOChour = annotCTOC.substr(annotCTOC.length() - 4, 2);
@@ -2533,7 +2533,7 @@ void CDM::OnGetTagItem(CFlightPlan FlightPlan, CRadarTarget RadarTarget, int Ite
                                     ItemRGB = TAG_GREEN;
                                     if (SU_ISSET) ItemRGB = SU_SET_COLOR;
                                     strcpy_s(sItemString, 16, "____");
-                                } else if (ctotRef.length() < 4) {
+                                } else if (ctotRef.length() < 4 || annotCTOC.length() < 4) {
                                     ItemRGB = SU_ISSET ? SU_SET_COLOR : TAG_ORANGE;
                                     strcpy_s(sItemString, 16, annotCTOC.c_str());
                                 } else {

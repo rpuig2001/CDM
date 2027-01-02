@@ -4,6 +4,7 @@
 #include "CDMSingle.hpp"
 #include "src/core/CDMGlobals.hpp"
 
+#include <set>
 #include <thread>
 
 static size_t WriteCallback(void* contents, size_t size, size_t nmemb, void* userp) {
@@ -16,9 +17,8 @@ bool CDM::getRateFromUrl(string url) {
     const auto response = restclient_->get(url);
     int responseCode = response.statusCode;
 
-    if (responseCode == 404 || responseCode == 401 || responseCode == 502 || responseCode == -1) {
-        // handle error 404
-        addLogLine("UNABLE TO LOAD TaxiZones URL...");
+    if (responseCode != 200) {
+        addLogLine("ERROR: Unable to load rates URL, HTTP " + to_string(responseCode));
     } else {
         std::istringstream is(response.body);
 
@@ -26,6 +26,7 @@ bool CDM::getRateFromUrl(string url) {
         bool found;
         string lineValue;
         while (getline(is, lineValue)) {
+            if (lineValue.rfind("\xEF\xBB\xBF", 0) == 0) lineValue.erase(0, 3);
             auto firstNonSpace = lineValue.find_first_not_of(" \t\r\n");
             if (firstNonSpace == std::string::npos) continue;
 
@@ -86,6 +87,11 @@ bool CDM::getRateFromUrl(string url) {
             }
         }
     }
+    if (myRates.empty()) {
+        addLogLine("ERROR: No rates loaded from URL, keeping " + to_string(rate.size()) + " previous rates");
+        return false;
+    }
+    addLogLine("Loaded " + to_string(myRates.size()) + " rates from URL");
     bool runwayPressureChanged = false;
     vector<Rate> ratesChanged;
     for (Rate r1 : rate) {
@@ -158,6 +164,7 @@ bool CDM::getRate() {
     }
     bool found;
     while (getline(rateFile, lineValue)) {
+        if (lineValue.rfind("\xEF\xBB\xBF", 0) == 0) lineValue.erase(0, 3);
         vector<string> data = explode(lineValue, ':');
         if (data.size() == 9) {
             string myRateDataAirport = data[0];
@@ -212,6 +219,11 @@ bool CDM::getRate() {
             }
         }
     }
+    if (myRates.empty()) {
+        addLogLine("ERROR: No rates loaded from " + rfad + ", keeping " + to_string(rate.size()) + " previous rates");
+        return false;
+    }
+    addLogLine("Loaded " + to_string(myRates.size()) + " rates from " + rfad);
     bool runwayPressureChanged = false;
     vector<Rate> ratesChanged;
     for (Rate r1 : rate) {
@@ -411,6 +423,18 @@ Rate CDM::rateForRunway(string airport, string depRwy, string mySid) {
                 }
             }
         }
+    }
+
+    if (std::any_of(rate.begin(), rate.end(), [&](const Rate& r) { return r.airport == airport; })) {
+        string message = "No rate matches " + airport + " dep " + depRwy + " (default used); active ARR:";
+        for (const string& rwy : myActiveRwysArr) message += " " + rwy;
+        message += "; active DEP:";
+        for (const string& rwy : myActiveRwysDep) message += " " + rwy;
+        // Called per aircraft, so each distinct mismatch is logged once.
+        static std::mutex loggedMutex;
+        static std::set<string> logged;
+        std::lock_guard<std::mutex> lock(loggedMutex);
+        if (logged.insert(message).second) addLogLine(message);
     }
     return Rate("-1");
 }
