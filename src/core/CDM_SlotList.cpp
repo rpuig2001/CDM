@@ -242,6 +242,8 @@ vector<Plane> CDM::backgroundProcess_recaulculate() {
 Plane CDM::refreshTimes(Plane plane, vector<Plane> planes, CFlightPlan FlightPlan, string callsign, string EOBT,
                         string TSATfinal, string TTOTFinal, string origin, int taxiTime, string depRwy, Rate dataRate,
                         bool aircraftFind, bool aicraftInFinalTimesList) {
+    string stage = "controller range";
+    string rateInput;
     try {
         if (!isFlightWithinControllerRange(callsign)) {
             return plane;
@@ -253,17 +255,19 @@ Plane CDM::refreshTimes(Plane plane, vector<Plane> planes, CFlightPlan FlightPla
         bool alreadySetTOStd = false;
         bool okToLook = false;
         string timeNow = GetActualTime() + "00";
+        stage = "initial TSAT";
         bool initialTSATInPast = (stoi(plane.tsat) < stoi(timeNow));
         string myFlow = plane.flowReason;
 
         // Calculate Rate
+        stage = "rate";
         int rate;
         int dataRatePos = 0;
         if (dataRate.airport == "-1") {
             if (!lvo) {
-                rate = stoi(rateString);
+                rateInput = rateString;
             } else {
-                rate = stoi(lvoRateString);
+                rateInput = lvoRateString;
             }
         } else {
             int a = 0;
@@ -276,12 +280,14 @@ Plane CDM::refreshTimes(Plane plane, vector<Plane> planes, CFlightPlan FlightPla
                 }
             }
             if (!lvo) {
-                rate = stoi(dataRate.rates[dataRatePos]);
+                rateInput = dataRate.rates.at(dataRatePos);
             } else {
-                rate = stoi(dataRate.ratesLvo[dataRatePos]);
+                rateInput = dataRate.ratesLvo.at(dataRatePos);
             }
         }
+        rate = stoi(rateInput);
 
+        stage = "runway pressure configuration";
         int runwayPressureValue = 0;
         if (runwayPressureMinutes >= 0) {
             runwayPressureValue = runwayPressureMinutes;
@@ -316,6 +322,7 @@ Plane CDM::refreshTimes(Plane plane, vector<Plane> planes, CFlightPlan FlightPla
 
             while (equalTTOT) {
                 correctTTOT = true;
+                stage = "candidate TSAT";
                 // Checks if the calculated TSAT is in the past and adjusts TTOT accordingly
                 if (!aicraftInFinalTimesList) {
                     string calculatedTSATNow = calculateLessTime(TTOTFinal, taxiTime);
@@ -328,6 +335,7 @@ Plane CDM::refreshTimes(Plane plane, vector<Plane> planes, CFlightPlan FlightPla
                     }
                 }
                 if (correctTTOT) {
+                    stage = "TTOT sequencing";
                     if (bmiMode) {
                         TTOTFinal = getCorrectTTOT_Windowed(TTOTFinal, plane.hasManualCtot, planes, rate, plane.callsign, origin,
                                                         depRwy, timeNow, taxiTime, mySid, aicraftInFinalTimesList);
@@ -338,6 +346,7 @@ Plane CDM::refreshTimes(Plane plane, vector<Plane> planes, CFlightPlan FlightPla
                 }
 
                 if (correctTTOT) {
+                    stage = "runway pressure and flight update";
                     bool doRequest = false;
                     equalTTOT = false;
                     TSATfinal = calculateLessTime(TTOTFinal, taxiTime);
@@ -493,7 +502,11 @@ Plane CDM::refreshTimes(Plane plane, vector<Plane> planes, CFlightPlan FlightPla
         }
         return plane;
     } catch (const std::exception& e) {
-        addLogLine("ERROR: Unhandled exception refreshTimes: " + (string)e.what());
+        addLogLine("ERROR: Unhandled exception refreshTimes: " + (string)e.what() +
+                   "; callsign=" + callsign + "; stage=" + stage + "; origin=" + origin + "; runway=" + depRwy +
+                   "; EOBT=" + EOBT + "; previous TSAT=" + plane.tsat + "; previous TTOT=" + plane.ttot +
+                   "; candidate TSAT=" + TSATfinal + "; candidate TTOT=" + TTOTFinal + "; CTOT=" + plane.ctot +
+                   "; rate=" + rateInput + "; LVO=" + (lvo ? "true" : "false"));
         return plane;
     } catch (...) {
         addLogLine("ERROR: Unhandled exception refreshTimes");
